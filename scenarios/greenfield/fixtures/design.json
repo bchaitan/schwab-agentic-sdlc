@@ -1,0 +1,105 @@
+{
+  "summary": "Layered Spring Boot service (controller \u2192 service \u2192 repository) over JDBC. Random base62 codes with insert-only collision retry; 307 redirects; click events in a separate table aggregated on read; token-bucket rate limiting on the write path; RFC 9457 errors.",
+  "components": [
+    "LinkController (REST API under /api/v1/links)",
+    "RedirectController (GET /{code})",
+    "HealthController (/healthz, /readyz)",
+    "LinkService (create/resolve/stats/delete orchestration)",
+    "CodeGenerator (SecureRandom base62)",
+    "UrlValidator (scheme/host safety)",
+    "LinkRepository (JdbcTemplate, bind parameters)",
+    "RateLimitFilter (per-IP token bucket on POST)",
+    "RequestIdFilter (X-Request-Id + MDC)",
+    "ApiExceptionHandler (problem+json)"
+  ],
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/api/v1/links",
+      "description": "Create a short link"
+    },
+    {
+      "method": "GET",
+      "path": "/{code}",
+      "description": "307 redirect + click record"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/links/{code}",
+      "description": "Link metadata"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/links/{code}/stats",
+      "description": "Click analytics"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/links/{code}",
+      "description": "Delete link and clicks"
+    },
+    {
+      "method": "GET",
+      "path": "/healthz",
+      "description": "Liveness"
+    },
+    {
+      "method": "GET",
+      "path": "/readyz",
+      "description": "Readiness (DB ping)"
+    }
+  ],
+  "dataModel": [
+    "links(code PK VARCHAR(32), target_url VARCHAR(2048), created_at TIMESTAMP)",
+    "clicks(id identity PK, code, clicked_at, referrer VARCHAR(512)); index (code, clicked_at)"
+  ],
+  "risks": [
+    "In-memory rate limiter is per instance: a horizontally scaled deployment needs a shared limiter or gateway limit",
+    "Synchronous click insert on the redirect path couples redirect latency to the database",
+    "H2 is for local/single-node use; production should point SHORTENER_DB_URL at Postgres"
+  ],
+  "decisions": [
+    {
+      "id": "D-DES-1",
+      "statement": "Random 7-char base62 codes from SecureRandom with insert-only collision retry (max 5)",
+      "rationale": "Unguessable, no coordination; 62^7\u22483.5e12 keeps collision probability negligible; PK guarantees no overwrite",
+      "alternatives": [
+        "Sequential ids encoded base62 (enumerable)",
+        "Hash of URL (collisions, duplicates)"
+      ],
+      "assumption": false,
+      "confidence": 0.85
+    },
+    {
+      "id": "D-DES-2",
+      "statement": "307 Temporary Redirect with Cache-Control: no-store",
+      "rationale": "Every click reaches the service (accurate analytics); method preserved",
+      "alternatives": [
+        "301 (cached by browsers, undercounts)"
+      ],
+      "assumption": false,
+      "confidence": 0.85
+    },
+    {
+      "id": "D-DES-3",
+      "statement": "JdbcTemplate + schema.sql instead of JPA",
+      "rationale": "Two tables and simple queries; explicit SQL with bind parameters is easier to review",
+      "alternatives": [
+        "Spring Data JPA"
+      ],
+      "assumption": false,
+      "confidence": 0.85
+    },
+    {
+      "id": "D-DES-4",
+      "statement": "Separate clicks table aggregated on read",
+      "rationale": "Simple and correct at this scale; enables per-day/referrer queries",
+      "alternatives": [
+        "Counter column (loses dimensions)",
+        "Streaming pipeline (over-engineered)"
+      ],
+      "assumption": false,
+      "confidence": 0.85
+    }
+  ]
+}

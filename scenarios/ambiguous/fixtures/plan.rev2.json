@@ -1,0 +1,103 @@
+{
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Configuration and batched click persistence",
+      "description": "Bounded buffer/cache settings; ClickEvent; batched insert; update tests for the new configuration shape.",
+      "dependsOn": [],
+      "files": [
+        "src/main/java/dev/agentic/shortener/config/ShortenerProperties.java",
+        "src/main/resources/application.properties",
+        "src/test/resources/application.properties",
+        "src/main/java/dev/agentic/shortener/domain/ClickEvent.java",
+        "src/main/java/dev/agentic/shortener/repository/LinkRepository.java",
+        "src/test/java/dev/agentic/shortener/UrlValidatorTest.java",
+        "src/test/java/dev/agentic/shortener/CodeGeneratorTest.java"
+      ],
+      "acceptanceCriteria": [
+        "Configuration validated at startup",
+        "Batch insert writes N events in one round trip"
+      ],
+      "risk": "MEDIUM"
+    },
+    {
+      "id": "T2",
+      "title": "ClickRecorder with retry and backoff",
+      "description": "Non-blocking record(); scheduled batch flush; requeue + exponential backoff; overflow counted; unit tests with a controllable clock.",
+      "dependsOn": [
+        "T1"
+      ],
+      "files": [
+        "src/main/java/dev/agentic/shortener/service/ClickRecorder.java",
+        "src/main/java/dev/agentic/shortener/ShortenerApplication.java",
+        "src/test/java/dev/agentic/shortener/MutableClock.java",
+        "src/test/java/dev/agentic/shortener/ClickRecorderTest.java"
+      ],
+      "acceptanceCriteria": [
+        "Failed flush keeps events and retries after backoff",
+        "record() never throws; overflow increments dropped"
+      ],
+      "risk": "MEDIUM"
+    },
+    {
+      "id": "T3",
+      "title": "Resilient resolve with cache fallback",
+      "description": "LinkCache; resolve uses DB then cache; 503 + Retry-After when unavailable; delete evicts; tests.",
+      "dependsOn": [
+        "T2"
+      ],
+      "files": [
+        "src/main/java/dev/agentic/shortener/service/LinkCache.java",
+        "src/main/java/dev/agentic/shortener/service/LinkService.java",
+        "src/main/java/dev/agentic/shortener/domain/ServiceUnavailableException.java",
+        "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java",
+        "src/test/java/dev/agentic/shortener/RedirectResilienceTest.java",
+        "src/test/java/dev/agentic/shortener/LinkServiceTest.java",
+        "src/test/java/dev/agentic/shortener/LinkApiIntegrationTest.java"
+      ],
+      "acceptanceCriteria": [
+        "Redirect works with analytics store down",
+        "Hot link redirects with DB down",
+        "Uncached link \u2192 503",
+        "Deleted link not served from cache"
+      ],
+      "risk": "MEDIUM"
+    },
+    {
+      "id": "T4",
+      "title": "Readiness detail and ops endpoint",
+      "description": "Expose analytics degradation in /readyz and counters at /api/v1/ops/reliability.",
+      "dependsOn": [
+        "T2",
+        "T3"
+      ],
+      "files": [
+        "src/main/java/dev/agentic/shortener/web/HealthController.java",
+        "src/main/java/dev/agentic/shortener/web/OpsController.java"
+      ],
+      "acceptanceCriteria": [
+        "/readyz shows analytics status",
+        "Ops endpoint returns buffer and cache metrics"
+      ],
+      "risk": "LOW"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-PLAN-1",
+      "statement": "Configuration change first because it ripples into existing tests",
+      "rationale": "Keeps the build green after every task",
+      "alternatives": [],
+      "assumption": false,
+      "confidence": 0.85
+    },
+    {
+      "id": "D-PLAN-2",
+      "statement": "Re-planned after requirement amendment (FR-5)",
+      "rationale": "T2 now implements retry/backoff instead of drop-on-failure",
+      "alternatives": [],
+      "assumption": false,
+      "confidence": 0.85
+    }
+  ]
+}

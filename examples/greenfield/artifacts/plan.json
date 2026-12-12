@@ -1,0 +1,66 @@
+{
+  "tasks" : [ {
+    "id" : "T1",
+    "title" : "Project skeleton and configuration",
+    "description" : "Maven build, Spring Boot app, typed configuration, schema, clock bean.",
+    "dependsOn" : [ ],
+    "files" : [ "pom.xml", "src/main/resources/application.properties", "src/main/resources/schema.sql", "src/main/java/dev/agentic/shortener/ShortenerApplication.java", "src/main/java/dev/agentic/shortener/config/ShortenerProperties.java", "src/main/java/dev/agentic/shortener/config/ClockConfig.java" ],
+    "acceptanceCriteria" : [ "Application context starts", "Configuration is validated at startup" ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T2",
+    "title" : "Domain model and persistence",
+    "description" : "Link/LinkStats records, domain exceptions, JDBC repository with bind parameters.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/dev/agentic/shortener/domain/Link.java", "src/main/java/dev/agentic/shortener/domain/LinkStats.java", "src/main/java/dev/agentic/shortener/domain/LinkNotFoundException.java", "src/main/java/dev/agentic/shortener/domain/InvalidUrlException.java", "src/main/java/dev/agentic/shortener/domain/CodeSpaceExhaustedException.java", "src/main/java/dev/agentic/shortener/repository/LinkRepository.java" ],
+    "acceptanceCriteria" : [ "Insert never overwrites (duplicate key surfaces)", "Stats aggregates by day and referrer" ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T3",
+    "title" : "Code generation and URL safety",
+    "description" : "SecureRandom base62 generator; URL validator for scheme/host safety; unit tests.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/dev/agentic/shortener/service/CodeGenerator.java", "src/main/java/dev/agentic/shortener/service/UrlValidator.java", "src/test/java/dev/agentic/shortener/UrlValidatorTest.java", "src/test/java/dev/agentic/shortener/CodeGeneratorTest.java" ],
+    "acceptanceCriteria" : [ "Unsafe URLs rejected (javascript:, localhost, private ranges, metadata IP, credentials, self-links)", "10k generated codes are unique and base62" ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T4",
+    "title" : "Link service",
+    "description" : "Create with collision retry, resolve with click recording, stats, delete; unit tests with mocks.",
+    "dependsOn" : [ "T2", "T3" ],
+    "files" : [ "src/main/java/dev/agentic/shortener/service/LinkService.java", "src/test/java/dev/agentic/shortener/LinkServiceTest.java" ],
+    "acceptanceCriteria" : [ "Collision retries with a new code", "Gives up after 5 attempts with a 503-mapped error" ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T5",
+    "title" : "REST API, redirect and health",
+    "description" : "Controllers, DTOs, problem+json error mapping, health/readiness; MockMvc integration tests.",
+    "dependsOn" : [ "T4" ],
+    "files" : [ "src/main/java/dev/agentic/shortener/web/LinkDtos.java", "src/main/java/dev/agentic/shortener/web/LinkController.java", "src/main/java/dev/agentic/shortener/web/RedirectController.java", "src/main/java/dev/agentic/shortener/web/HealthController.java", "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java", "src/test/java/dev/agentic/shortener/LinkApiIntegrationTest.java", "src/test/resources/application.properties" ],
+    "acceptanceCriteria" : [ "create→redirect→stats→delete flow passes end to end", "Invalid input returns 400 problem+json", "Unknown code returns 404" ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T6",
+    "title" : "Rate limiting and request tracing",
+    "description" : "Per-IP token bucket on link creation; X-Request-Id filter; integration test.",
+    "dependsOn" : [ "T5" ],
+    "files" : [ "src/main/java/dev/agentic/shortener/web/RateLimitFilter.java", "src/main/java/dev/agentic/shortener/web/RequestIdFilter.java", "src/test/java/dev/agentic/shortener/RateLimitIntegrationTest.java" ],
+    "acceptanceCriteria" : [ "Creation beyond capacity returns 429 with Retry-After", "Reads and redirects are not throttled", "X-Request-Id is echoed" ],
+    "risk" : "MEDIUM"
+  } ],
+  "decisions" : [ {
+    "id" : "D-PLAN-1",
+    "statement" : "Tests ship with the task that introduces the behavior",
+    "rationale" : "Keeps every task independently verifiable",
+    "alternatives" : [ "Separate testing task at the end" ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-PLAN-2",
+    "statement" : "T2 and T3 are independent and can be implemented in either order",
+    "rationale" : "Both depend only on the skeleton",
+    "alternatives" : [ ],
+    "assumption" : false,
+    "confidence" : 0.85
+  } ]
+}

@@ -1,0 +1,42 @@
+{
+  "impactedModules" : [ {
+    "path" : "src/main/java/dev/agentic/shortener/service/LinkService.java",
+    "reason" : "resolve() performs a synchronous click insert and has no outage fallback",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/repository/LinkRepository.java",
+    "reason" : "needs batched click insert",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/web/HealthController.java",
+    "reason" : "readiness should expose analytics degradation",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java",
+    "reason" : "map data-access failures to 503 + Retry-After",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/config/ShortenerProperties.java",
+    "reason" : "bounded buffer/cache sizes must be configurable",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/service/ClickRecorder.java",
+    "reason" : "new: decouple analytics from redirects",
+    "changeType" : "CREATE"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/service/LinkCache.java",
+    "reason" : "new: outage fallback for hot links",
+    "changeType" : "CREATE"
+  } ],
+  "impactedApis" : [ "GET /{code} (new 503 outcome during outages)", "GET /readyz (adds analytics field)", "GET /api/v1/ops/reliability (new)" ],
+  "dataFlows" : [ "redirect: lookup (DB → cache fallback) → enqueue click (non-blocking) → 307", "analytics: scheduled flush → batch insert → on failure requeue + backoff" ],
+  "risks" : [ "Stats become eventually consistent (seconds)", "Every test that asserts click counts must flush first", "ShortenerProperties constructor change ripples into tests" ],
+  "decisions" : [ {
+    "id" : "D-IMP-1",
+    "statement" : "RedirectController needs no change: the fix belongs in LinkService.resolve",
+    "rationale" : "Keeps the web layer thin; one place for the policy",
+    "alternatives" : [ ],
+    "assumption" : false,
+    "confidence" : 0.85
+  } ]
+}

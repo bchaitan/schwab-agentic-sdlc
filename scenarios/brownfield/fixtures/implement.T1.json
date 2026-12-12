@@ -1,0 +1,35 @@
+{
+  "summary": "Fixed #42: INSERT instead of MERGE, bounded collision retry, SecureRandom codes; regression tests",
+  "files": [
+    {
+      "path": "src/main/java/dev/agentic/shortener/repository/LinkRepository.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T1/src/main/java/dev/agentic/shortener/repository/LinkRepository.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/service/CodeGenerator.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T1/src/main/java/dev/agentic/shortener/service/CodeGenerator.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/service/LinkService.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T1/src/main/java/dev/agentic/shortener/service/LinkService.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/LinkServiceTest.java",
+      "action": "CREATE",
+      "contentFrom": "files/T1/src/test/java/dev/agentic/shortener/LinkServiceTest.java"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-IMPL-1",
+      "statement": "Retry budget of 5 collisions, then 503",
+      "rationale": "At 62^7 codes, 5 consecutive collisions indicate a systemic problem worth surfacing",
+      "alternatives": [],
+      "assumption": false,
+      "confidence": 0.85
+    }
+  ]
+}

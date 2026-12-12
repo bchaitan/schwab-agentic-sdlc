@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Convenience launcher: builds the orchestrator on first use, then runs it with SDLC_HOME = this directory.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+JAR="$HERE/target/sdlc.jar"
+if [[ ! -f "$JAR" ]]; then
+  echo "Building orchestrator (first run)..." >&2
+  (cd "$HERE" && ./mvnw -B -q package -DskipTests)
+fi
+export SDLC_HOME="${SDLC_HOME:-$HERE}"
+exec java -Dstdout.encoding=UTF-8 -Dfile.encoding=UTF-8 -jar "$JAR" "$@"

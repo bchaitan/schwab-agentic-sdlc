@@ -1,0 +1,49 @@
+{
+  "title": "Improve reliability (needs clarification)",
+  "problemStatement": "\"More reliable\" is underspecified: it could mean availability of redirects, durability of data, resilience to abuse/overload, or operational visibility. These lead to different designs.",
+  "changeType": "BROWNFIELD",
+  "functional": [
+    {
+      "id": "FR-1",
+      "text": "Improve service reliability (dimension to be clarified).",
+      "priority": "MUST"
+    }
+  ],
+  "nonFunctional": [
+    {
+      "id": "NFR-1",
+      "text": "No regression in existing behavior or API.",
+      "priority": "MUST"
+    }
+  ],
+  "ambiguities": [
+    {
+      "id": "AMB-1",
+      "question": "Which reliability outcome matters most: (a) redirect availability during dependency failures, (b) durability of created links, (c) protection from overload/abuse, or (d) observability? What is the target (e.g. redirect availability SLO)?",
+      "severity": "BLOCKING",
+      "proposedAssumption": null
+    },
+    {
+      "id": "AMB-2",
+      "question": "Is it acceptable to lose some click events during failures?",
+      "severity": "NON_BLOCKING",
+      "proposedAssumption": "Yes: analytics are best-effort; dropped events are counted."
+    }
+  ],
+  "outOfScope": [],
+  "acceptanceCriteria": [
+    "To be defined after AMB-1 is answered"
+  ],
+  "decisions": [
+    {
+      "id": "D-REQ-1",
+      "statement": "Block on AMB-1",
+      "rationale": "Each interpretation implies a different architecture (caching, replication, rate limiting, telemetry); guessing would likely waste the implementation",
+      "alternatives": [
+        "Assume availability and proceed"
+      ],
+      "assumption": false,
+      "confidence": 0.85
+    }
+  ]
+}

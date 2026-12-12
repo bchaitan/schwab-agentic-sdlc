@@ -1,0 +1,47 @@
+{
+  "summary": "Make the redirect path independent of analytics and of brief DB outages: asynchronous best-effort click recording, LRU cache fallback for lookups, truthful readiness.",
+  "components": [
+    "ClickRecorder (bounded queue, scheduled batch flush, drop on failure, counters)",
+    "LinkCache (bounded LRU, evict on delete)",
+    "LinkService.resolve (DB lookup \u2192 cache fallback \u2192 503)",
+    "HealthController (analytics status)",
+    "OpsController (/api/v1/ops/reliability)"
+  ],
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/v1/ops/reliability",
+      "description": "Buffer/cache health"
+    }
+  ],
+  "dataModel": [
+    "No schema change; clicks written in batches"
+  ],
+  "risks": [
+    "Best-effort analytics lose events during failures (accepted per assumption D-REQ-3)",
+    "In-memory state is per instance"
+  ],
+  "decisions": [
+    {
+      "id": "D-DES-1",
+      "statement": "Drop click events when a flush fails",
+      "rationale": "Simplest decoupling under assumption D-REQ-3",
+      "alternatives": [
+        "Requeue and retry"
+      ],
+      "assumption": true,
+      "confidence": 0.6
+    },
+    {
+      "id": "D-DES-2",
+      "statement": "LRU cache of resolved links, evicted on delete",
+      "rationale": "Targets are immutable after creation, so only deletion invalidates",
+      "alternatives": [
+        "TTL cache",
+        "No cache"
+      ],
+      "assumption": false,
+      "confidence": 0.85
+    }
+  ]
+}

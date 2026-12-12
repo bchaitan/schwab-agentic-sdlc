@@ -1,0 +1,7 @@
+runs/
+target/
+*.db
+.idea/
+*.iml
+.DS_Store
+data/

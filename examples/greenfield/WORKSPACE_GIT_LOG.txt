@@ -1,0 +1,38 @@
+e60f6de docs (run greenfield-mxky35u2-fd71, attempt 1)
+
+ CHANGELOG.md |  9 +++++++++
+ README.md    | 51 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/API.md  | 53 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 113 insertions(+)
+7d1e6bd implement (run greenfield-mxky35u2-fd71, attempt 1)
+
+ pom.xml                                            | 52 +++++++++++++
+ .../agentic/shortener/ShortenerApplication.java    | 13 ++++
+ .../dev/agentic/shortener/config/ClockConfig.java  | 14 ++++
+ .../shortener/config/ShortenerProperties.java      | 18 +++++
+ .../domain/CodeSpaceExhaustedException.java        |  8 ++
+ .../shortener/domain/InvalidUrlException.java      |  7 ++
+ .../java/dev/agentic/shortener/domain/Link.java    |  5 ++
+ .../shortener/domain/LinkNotFoundException.java    |  7 ++
+ .../dev/agentic/shortener/domain/LinkStats.java    | 10 +++
+ .../shortener/repository/LinkRepository.java       | 71 ++++++++++++++++++
+ .../agentic/shortener/service/CodeGenerator.java   | 29 ++++++++
+ .../dev/agentic/shortener/service/LinkService.java | 68 +++++++++++++++++
+ .../agentic/shortener/service/UrlValidator.java    | 66 +++++++++++++++++
+ .../agentic/shortener/web/ApiExceptionHandler.java | 45 +++++++++++
+ .../agentic/shortener/web/HealthController.java    | 35 +++++++++
+ .../dev/agentic/shortener/web/LinkController.java  | 53 +++++++++++++
+ .../java/dev/agentic/shortener/web/LinkDtos.java   | 18 +++++
+ .../dev/agentic/shortener/web/RateLimitFilter.java | 79 ++++++++++++++++++++
+ .../agentic/shortener/web/RedirectController.java  | 34 +++++++++
+ .../dev/agentic/shortener/web/RequestIdFilter.java | 38 ++++++++++
+ src/main/resources/application.properties          | 15 ++++
+ src/main/resources/schema.sql                      | 14 ++++
+ .../dev/agentic/shortener/CodeGeneratorTest.java   | 25 +++++++
+ .../agentic/shortener/LinkApiIntegrationTest.java  | 86 ++++++++++++++++++++++
+ .../dev/agentic/shortener/LinkServiceTest.java     | 49 ++++++++++++
+ .../shortener/RateLimitIntegrationTest.java        | 32 ++++++++
+ .../dev/agentic/shortener/UrlValidatorTest.java    | 36 +++++++++
+ src/test/resources/application.properties          |  6 ++
+ 28 files changed, 933 insertions(+)
+4ec9b46 baseline: workspace seeded

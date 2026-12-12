@@ -1,0 +1,253 @@
+# Architecture: Governed Agentic SDLC Orchestrator
+
+> Turns a natural-language requirement into a reviewable engineering outcome (code, tests, API docs, a
+> release-readiness report and a full audit trail) by running specialist agents through a stateful, governed
+> dependency graph. Demonstrated on a Spring Boot URL shortener in greenfield, brownfield and ambiguous scenarios.
+
+**Guiding principle:** agents execute inside explicit autonomy boundaries; humans own approvals, oversight and
+final quality.
+
+Implementation: Java 17, a single Maven module (`dev.agentic.sdlc`), Claude through the official
+Anthropic Java SDK, SQLite for state, git for workspace checkpoints, picocli for the CLI.
+
+---
+
+## 1. System context
+
+```
+                ┌──────────────────────── Human (engineer / approver) ─────────────────────────┐
+                │ submit requirement · clarify · approve/reject · amend · stop/resume · retry  │
+                └───────────────┬──────────────────────────────────────────────▲───────────────┘
+                                │ CLI (`sdlc …`)                                │ approval requests,
+                                ▼                                               │ REPORT.md, audit
+┌───────────────────────────────────────────────────────────────────────────────┴──────────────┐
+│                                ORCHESTRATOR (control plane)                                   │
+│  ┌──────────────┐  ┌───────────────┐  ┌──────────────┐  ┌──────────────┐  ┌────────────────┐  │
+│  │ PipelineGraph│→ │ Orchestrator  │→ │ Gates +      │→ │ Approval     │  │ Re-planner     │  │
+│  │ (DAG spec)   │  │ (completion-  │  │ PolicyEngine │  │ Broker (HITL)│  │ (hash diff →   │  │
+│  │              │  │ driven pool)  │  │ RiskAssessor │  │              │  │ stale subgraph)│  │
+│  └──────────────┘  └──────┬────────┘  └──────────────┘  └──────────────┘  └────────────────┘  │
+│                           │ invokes (typed StageContext in, StageOutput out)                  │
+│  ┌────────────────────────▼───────────────────────────────────────────────────────────────┐   │
+│  │ Agents  LLM-backed: Requirements · ImpactAnalysis(+RepoMap) · Design · Planner ·      │   │
+│  │                     Implementation (task by task) · Docs                                │   │
+│  │         Deterministic: Test (Maven/Surefire) · Security (policy scan) · Release        │   │
+│  └───────────────┬──────────────────────────────────────────────┬─────────────────────────┘   │
+│                  │ structured-output calls                      │ file changes               │
+│  ┌───────────────▼───────────────────┐        ┌─────────────────▼─────────────────────────┐   │
+│  │ LlmGateway: provider chain        │        │ Workspace: git repo per run, checkpoint   │   │
+│  │ Claude Opus 5.5 → Sonnet 5.5      │        │ commit per mutating stage, rollback =     │   │
+│  │ (or reference replay), call budget│        │ reset --hard, path sandbox                │   │
+│  └───────────────────────────────────┘        └───────────────────────────────────────────┘   │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────┐ │
+│  │ RunStore (SQLite): runs · stage_runs · attempts · artifacts(sha256) · decisions ·      │ │
+│  │                    approvals · hash-chained events · llm_calls                          │ │
+│  └─────────────────────────────────────────────────────────────────────────────────────────┘ │
+└───────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Component | Class | Responsibility | Key decision |
+|---|---|---|---|
+| Graph | `graph.PipelineGraph`, `StageSpec` | DAG of stages: dependencies, mutating flag, retry budget, approval policy, feedback edge | Graph is data: validated at construction (unknown deps, cycles, feedback edge must point to an ancestor), rendered to Mermaid in every report |
+| Executor | `engine.Orchestrator` | Completion-driven scheduler on a thread pool: whenever a stage finishes, every stage whose dependencies are satisfied starts. Parallel branches, joins, budgets, safe-stop | Every transition is written to the store *before* acting on it, so runs survive crashes and are resumable across processes |
+| Gates | `engine.Gates` | Deterministic exit gates per stage | Pure functions over typed artifacts; failures carry machine-readable reasons that become agent feedback |
+| Policy | `policy.PolicyEngine`, `RiskAssessor` | Security / compliance / change-control guardrails; risk scoring | Lives outside agent prompts, so an agent cannot argue its way past it |
+| Approvals | `engine.ApprovalBroker` | Human checkpoints driven by risk; interactive or out-of-band (`sdlc approve`) | Auto-approval is an explicit, recorded per-run ceiling, and it never covers release (unless the demo flag `all` is used, which is recorded as such) |
+| Agents | `agents.*` | One responsibility each, typed input (`StageContext.upstream`) and typed output (records in `model.Artifacts`) | Records double as the Claude structured-output schema, so model output is schema-valid by construction |
+| LLM gateway | `llm.LlmGateway` | Provider fallback chain, per-run call budget, logging of every call | Single choke point: easy to audit, budget, mock and replay |
+| Workspace | `workspace.Workspace` | Target codebase as a git repo | A commit per mutating stage gives exact rollback and a reviewable diff per stage |
+| Store | `store.RunStore` | State, lineage, approvals, audit, metrics source | SQLite (WAL) for zero-ops; schema maps 1:1 to Postgres |
+
+---
+
+## 2. Orchestration model
+
+### 2.1 Stage graph
+
+```
+                         ┌────────────────────┐
+                         │ requirements       │  normalize intent, FR/NFR, ambiguities, acceptance criteria
+                         └─────────┬──────────┘  exit gate: no unanswered BLOCKING ambiguity → else AWAITING_INPUT
+                    ┌──────────────┴──────────────┐
+                    ▼                             ▼                       (parallel)
+          ┌────────────────────┐        ┌────────────────────┐
+          │ impact_analysis    │        │ design             │  components, endpoints, data model, ADRs
+          │ RepoMap + LLM      │        │                    │
+          │ (SKIPPED if empty) │        │                    │
+          └─────────┬──────────┘        └─────────┬──────────┘
+                    └──────────────┬──────────────┘                       (join)
+                                   ▼
+                         ┌────────────────────┐
+                         │ plan               │  task DAG (T1..Tn) with files, deps, acceptance criteria, risk
+                         └─────────┬──────────┘  gate: ids unique, deps exist, acyclic · HITL if risk ≥ MEDIUM
+                                   ▼
+                         ┌────────────────────┐
+                         │ implement          │  one LLM call per task in dependency order; checkpointed
+                         └─────────┬──────────┘  gate: policy scan of changed files · HITL if risk HIGH
+              ┌────────────────────┼────────────────────┐                 (parallel fan-out)
+              ▼                    ▼                    ▼
+     ┌────────────────┐   ┌────────────────┐   ┌────────────────┐
+     │ test           │   │ security_review│   │ docs           │
+     │ mvn test +     │   │ policy engine  │   │ README, API,   │
+     │ surefire parse │   │ + change ctrl  │   │ CHANGELOG      │
+     └───────┬────────┘   └───────┬────────┘   └───────┬────────┘
+             │  ╲ gate fail ╱      │                    │
+             │   ╲─────────╱ feedback edge → implement (bounded, rolled back first)
+             └────────────────────┼────────────────────┘                  (join)
+                                  ▼
+                         ┌────────────────────┐
+                         │ release_review     │  evidence-based checklist, open assumptions, risks
+                         └─────────┬──────────┘  gate: checklist complete · HITL: always
+                                   ▼
+                       COMPLETED + git tag release/<run-id>
+```
+
+* **Non-linear**: `impact_analysis ‖ design` and `test ‖ security_review ‖ docs` run concurrently; `plan` and
+  `release_review` are synchronization barriers (joins).
+* **One explicit back-edge**: when `test` or `security_review` fails its gate, the orchestrator waits for in-flight
+  siblings, rolls the workspace back to the pre-implementation checkpoint, and re-runs `implement` with the failure
+  report as feedback. The back-edge is declared in the graph (`feedbackTarget`) and charged to `implement`'s retry
+  budget (3), so the loop is bounded and the graph stays analyzable.
+* **Conditional stage**: `impact_analysis` is `SKIPPED` (with a recorded reason) when the workspace has no code.
+
+### 2.2 Stage lifecycle
+
+```
+PENDING ─► RUNNING ─► (exit gate) ─pass─► [approval needed?] ─no──► SUCCEEDED
+              │            │                     │yes
+              │          fail ─► retry with      ▼
+              │            feedback (bounded)  AWAITING_APPROVAL ─approve─► SUCCEEDED
+              │            │                     └─reject + note─► RETRYING (fresh budget, note as feedback)
+              │            └─budget exhausted─► FAILED (rolled back; `sdlc retry` after human fix)
+              ├─ needs input ─► AWAITING_INPUT ─(sdlc clarify)─► STALE ─► re-run
+              └─ safe-stop ─► HALTED (rolled back) ─(sdlc resume)─► re-run
+SUCCEEDED ─(upstream artifact hash changed)─► STALE ─► re-run (approvals for it are VOID)
+```
+
+### 2.3 Gates
+
+| Stage | Entry gate | Exit gate |
+|---|---|---|
+| all | every dependency `SUCCEEDED`/`SKIPPED`; run not stopped; budgets left | typed artifact present |
+| requirements | – | ≥1 functional requirement, ≥1 acceptance criterion; unanswered BLOCKING ambiguity → `AWAITING_INPUT` |
+| impact_analysis | – | ≥1 impacted module; every `MODIFY` path exists in the repo |
+| design | – | components and recorded decisions present |
+| plan | – | unique ids, known dependencies, acyclic, acceptance criteria and files per task |
+| implement | – | files changed; no HIGH policy finding in changed files (secrets, injection, exec, protected paths) |
+| test | – | build executed, ≥1 test, 0 failures/errors (else feedback to implement) |
+| security_review | – | no HIGH finding across changed files and `src/main` (else feedback to implement) |
+| docs | write scope limited to `README.md`, `CHANGELOG.md`, `docs/` (enforced by the workspace sandbox) | README updated |
+| release_review | – | every checklist item backed by evidence |
+
+---
+
+## 3. Context, state and decision lineage
+
+* **Typed hand-off**: agents read upstream outputs only through `StageContext.upstream(stage, Type)`, which
+  refuses non-ancestors (least-privilege context, smaller prompts).
+* **Artifacts** are stored as canonical JSON with a SHA-256 hash and the hashes of the inputs they were derived
+  from (`derived_from`), giving a Merkle-style lineage graph. Superseded artifacts are kept.
+* **Decision records** (`id, statement, rationale, alternatives, assumption, confidence`) are emitted by every
+  LLM stage and stored against the artifact hash. `sdlc lineage <run>` walks decision → artifact → inputs, and the
+  report lists only decisions behind *current* artifacts. Assumptions surface again in the release checklist.
+* **Durability**: the executor writes each transition before acting; a crashed or stopped run resumes with
+  `sdlc resume` from the last durable state, in a new process.
+
+---
+
+## 4. Reliability controls
+
+| Control | Mechanism |
+|---|---|
+| Bounded retries | `StageSpec.maxAttempts` (requirements/design/plan 2, implement 3, checkers 1); exponential backoff (250 ms → 4 s) on errors; each retry gets the error or gate report as feedback |
+| Fallback | `LlmGateway` provider chain: Claude Opus 5.5 → Claude Sonnet 5.5 (`--mode claude`), or Opus → reference replay (`--mode hybrid`). Refusals, truncation and API errors fall through to the next provider; every fallback is an audit event |
+| Rollback | mutating stages run between a checkpoint commit and either a new commit or `git reset --hard`; used on gate failure, error, feedback loop, safe-stop, rejection and re-planning |
+| Safe-stop | `sdlc stop`, Ctrl-C (shutdown hook), wall-clock budget or LLM-call budget → stages stop at the next safe point (between tasks), roll back, become `HALTED`; `sdlc resume` continues |
+| Escalation | an exhausted budget marks the stage `FAILED` and the run waits for a human; `sdlc retry <run> <stage>` grants a fresh budget with an operator note |
+| Idempotency | artifacts are content-addressed; re-running a stage whose output hash is unchanged does not invalidate anything downstream |
+
+---
+
+## 5. Governance and guardrails
+
+**Risk-based autonomy boundary** (`RiskAssessor`, `ApprovalPolicy`):
+
+| Stage | Policy | Typical triggers |
+|---|---|---|
+| plan | approve if risk ≥ MEDIUM | production code changes; any task touching `pom.xml`, `schema.sql`, `config/`, security/auth or migration paths → HIGH |
+| implement | approve if risk HIGH | > 400 changed lines, sensitive paths, MEDIUM policy findings raise risk |
+| release_review | always | final human sign-off; the run is tagged only after approval |
+
+Auto-approval (`--auto-approve low|medium|high`) is a recorded ceiling; `release_review` is never auto-approved by
+it. `--auto-approve all` exists for unattended demos and is recorded as `auto-approve(all) [demo flag]`.
+
+**Policy guardrails** (`PolicyEngine`, enforced in exit gates, independent of prompts):
+
+* *Security*: AWS/Anthropic key literals, private keys, hard-coded credentials, OS command execution, SQL built
+  by string concatenation, unsafe deserialization, disabled TLS verification (all HIGH: blocking); non-crypto RNG
+  and wildcard CORS (MEDIUM: raise risk); `printStackTrace` (LOW).
+* *Compliance*: dependency allowlist for `pom.xml` (non-allowlisted dependency = HIGH).
+* *Change control*: protected paths (`.github/`, `.mvn/`, `mvnw`, `policy/`, `infra/`), change-size limit, workspace
+  path sandbox (no absolute paths, no `..`, no `.git`), per-stage write scopes (docs agent can only touch docs).
+  Agents never push or merge; release creates a local tag only after human approval.
+
+---
+
+## 6. Observability and metrics
+
+* **Audit log**: append-only `events` table; each row stores the SHA-256 of the previous row, so editing any past
+  event breaks the chain (`sdlc audit --verify-only`; covered by a unit test that tampers with a row).
+* **LLM telemetry**: every call's provider, model, tokens, latency and outcome (`llm_calls`).
+* **Metrics** (`report.Metrics`, computed from the store): stage success rate, first-pass yield, attempts and
+  failed attempts, feedback loops, rollbacks, re-plans, approvals (and how many were auto-approved), MTTR (failed
+  attempt → next success of the same stage), end-to-end latency, summed agent/tool time, human wait time,
+  per-stage latency, LLM calls/tokens/fallbacks. `sdlc metrics` aggregates across runs.
+* **Run report**: `runs/<id>/REPORT.md` plus every artifact as JSON in `runs/<id>/artifacts/`.
+
+---
+
+## 7. Dynamic re-planning
+
+1. A human answers a clarification (`sdlc clarify`) or amends the requirement (`sdlc amend`). The requirement
+   revision increments and `requirements` becomes `STALE`.
+2. When any stage succeeds with an artifact hash different from its previous one, every downstream stage that had
+   already produced output becomes `STALE` (only that subgraph; pending stages are untouched), its approvals become
+   `VOID`, and the workspace is rolled back to before the earliest invalidated mutating stage.
+3. If the new artifact hash is identical (e.g. a rewording that normalizes to the same spec), nothing downstream
+   re-runs.
+4. A `REPLANNED` event records the old and new hashes and the invalidated stages.
+
+---
+
+## 8. Target system: URL shortener (what the agents build)
+
+* **API**: `POST /api/v1/links`, `GET /{code}` (307), `GET /api/v1/links/{code}`, `GET /api/v1/links/{code}/stats`,
+  `DELETE /api/v1/links/{code}`, `GET /healthz`, `GET /readyz`; brownfield adds aliases (409 on conflict) and expiry
+  (410 Gone); the ambiguous scenario adds `/api/v1/ops/reliability`.
+* **Design**: Spring Boot 3, layered (controllers → `LinkService` → `LinkRepository` on `JdbcTemplate`), H2 in
+  PostgreSQL mode (swap via `SHORTENER_DB_URL`), SecureRandom base62 codes with insert-only collision retry,
+  URL safety validation (scheme allowlist, private/loopback/link-local hosts, credentials, self-links), per-IP token
+  bucket on creation, RFC 9457 problem details, `X-Request-Id` propagation.
+
+---
+
+## 9. Key decisions and trade-offs
+
+| Decision | Alternatives | Why |
+|---|---|---|
+| Purpose-built DAG executor (~600 lines) | LangGraph4j, Temporal, Airflow | Full control of gates, approvals, lineage and rollback with zero infrastructure; every behavior is unit-tested with fake agents. Temporal is the production path for distributed durability |
+| Deterministic test/security/release stages | LLM "reviews" | Facts beat opinions: Maven runs the tests, the policy engine scans the code, the checklist cites evidence |
+| Typed records as structured-output schema | Free-text agent chat | Gates can validate, artifacts are hashable and diffable, prompts stay small |
+| Per-task implementation calls | One giant call | Smaller outputs, progress visible per task, safe-stop between tasks |
+| Git checkpoints for rollback | File snapshots | Exact, cheap, and the per-stage diff is the review artifact |
+| Reference-replay provider | Always live | Reproducible demos and CI without credentials or cost; always labeled as replay in reports and the audit log |
+| SQLite store | Postgres, event bus | Single-node prototype; portable schema |
+
+## 10. Known limitations
+
+* Single-process executor (thread pool); no distributed workers or leases.
+* Approvals via CLI only (no web UI, chat or ticketing integration).
+* Repo analysis is Java-specific (regex-based `RepoMap`); other languages would need tree-sitter or LSP.
+* The policy engine is heuristic; production would add Semgrep/CodeQL, dependency (SCA) and licence scanning.
+* Replay fixtures are curated reference outputs, not recordings of the live model; live runs produce different
+  (and non-deterministic) code, which is exactly why the gates and tests exist.

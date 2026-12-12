@@ -1,0 +1,21 @@
+{
+  "summary": "README with run/config/design notes, API reference with examples, changelog 1.0.0",
+  "files": [
+    {
+      "path": "README.md",
+      "action": "CREATE",
+      "contentFrom": "files/docs/README.md"
+    },
+    {
+      "path": "docs/API.md",
+      "action": "CREATE",
+      "contentFrom": "files/docs/docs/API.md"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "action": "CREATE",
+      "contentFrom": "files/docs/CHANGELOG.md"
+    }
+  ],
+  "decisions": []
+}

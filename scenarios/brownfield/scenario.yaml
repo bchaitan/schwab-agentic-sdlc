@@ -1,0 +1,12 @@
+name: brownfield
+type: BROWNFIELD
+description: Enhance an existing URL shortener (custom aliases, expiry) and fix a production bug.
+requirement: |
+  Enhance the existing URL shortener:
+  1. Let users choose a custom alias instead of a random code. Aliases must be unique.
+  2. Let users set an optional expiry time on a link; expired links must stop redirecting.
+  3. Fix bug #42 (see BUGS.md): occasionally an existing short link starts redirecting to someone else's URL
+     after a new link is created.
+  Existing links and API clients must keep working.
+seed: seed
+fixtures: fixtures

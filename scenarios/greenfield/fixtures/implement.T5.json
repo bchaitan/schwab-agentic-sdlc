@@ -1,0 +1,41 @@
+{
+  "summary": "REST API, redirect and health: implemented LinkDtos.java, LinkController.java, RedirectController.java, HealthController.java, ApiExceptionHandler.java, LinkApiIntegrationTest.java, application.properties",
+  "files": [
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/LinkDtos.java",
+      "action": "CREATE",
+      "contentFrom": "files/v1/src/main/java/dev/agentic/shortener/web/LinkDtos.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/LinkController.java",
+      "action": "CREATE",
+      "contentFrom": "files/v1/src/main/java/dev/agentic/shortener/web/LinkController.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/RedirectController.java",
+      "action": "CREATE",
+      "contentFrom": "files/v1/src/main/java/dev/agentic/shortener/web/RedirectController.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/HealthController.java",
+      "action": "CREATE",
+      "contentFrom": "files/v1/src/main/java/dev/agentic/shortener/web/HealthController.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java",
+      "action": "CREATE",
+      "contentFrom": "files/v1/src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/LinkApiIntegrationTest.java",
+      "action": "CREATE",
+      "contentFrom": "files/v1/src/test/java/dev/agentic/shortener/LinkApiIntegrationTest.java"
+    },
+    {
+      "path": "src/test/resources/application.properties",
+      "action": "CREATE",
+      "contentFrom": "files/v1/src/test/resources/application.properties"
+    }
+  ],
+  "decisions": []
+}

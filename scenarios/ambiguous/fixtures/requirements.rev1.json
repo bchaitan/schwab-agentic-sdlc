@@ -1,0 +1,89 @@
+{
+  "title": "Keep redirects available when dependencies fail",
+  "problemStatement": "Redirects are the critical path. Decouple them from analytics writes and from short database outages, and make health signals truthful.",
+  "changeType": "BROWNFIELD",
+  "functional": [
+    {
+      "id": "FR-1",
+      "text": "Redirects (GET /{code}) must not fail or slow down because click analytics cannot be written.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-2",
+      "text": "Recently used links keep redirecting during a short database outage.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-3",
+      "text": "Readiness reflects database health; analytics degradation is visible.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-4",
+      "text": "Unknown links during an outage return a retryable 503, not 404.",
+      "priority": "MUST"
+    }
+  ],
+  "nonFunctional": [
+    {
+      "id": "NFR-1",
+      "text": "No regression in existing behavior or API.",
+      "priority": "MUST"
+    },
+    {
+      "id": "NFR-2",
+      "text": "Memory used for buffering and caching is bounded and configurable.",
+      "priority": "MUST"
+    },
+    {
+      "id": "NFR-3",
+      "text": "Degradation is observable (counters, readiness detail).",
+      "priority": "MUST"
+    }
+  ],
+  "ambiguities": [
+    {
+      "id": "AMB-1",
+      "question": "Which reliability outcome matters most?",
+      "severity": "BLOCKING",
+      "proposedAssumption": null
+    },
+    {
+      "id": "AMB-2",
+      "question": "Is it acceptable to lose some click events during failures?",
+      "severity": "NON_BLOCKING",
+      "proposedAssumption": "Yes: analytics are best-effort; failed click writes are dropped and counted."
+    }
+  ],
+  "outOfScope": [
+    "Multi-region replication",
+    "Durable message queue"
+  ],
+  "acceptanceCriteria": [
+    "With click writes failing, GET /{code} still returns 307",
+    "With the database down, a recently resolved code still returns 307",
+    "With the database down, an uncached code returns 503 with Retry-After",
+    "/readyz returns 503 when the database is down",
+    "All existing tests pass"
+  ],
+  "decisions": [
+    {
+      "id": "D-REQ-2",
+      "statement": "Interpret \"reliable\" as redirect availability per the human answer to AMB-1",
+      "rationale": "Answer provided by the requester",
+      "alternatives": [],
+      "assumption": false,
+      "confidence": 0.85
+    },
+    {
+      "id": "D-REQ-3",
+      "statement": "Best-effort analytics (drop on failure, count drops)",
+      "rationale": "Simplest way to decouple redirects; pending confirmation of AMB-2",
+      "alternatives": [
+        "Buffer and retry"
+      ],
+      "assumption": true,
+      "confidence": 0.6
+    }
+  ]
+}

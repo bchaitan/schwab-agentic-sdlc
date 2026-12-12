@@ -1,0 +1,21 @@
+{
+  "summary": "Documented aliases and expiry, root cause and fix of #42, schema change; changelog 1.1.0",
+  "files": [
+    {
+      "path": "README.md",
+      "action": "MODIFY",
+      "contentFrom": "files/docs/README.md"
+    },
+    {
+      "path": "docs/API.md",
+      "action": "MODIFY",
+      "contentFrom": "files/docs/docs/API.md"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "action": "MODIFY",
+      "contentFrom": "files/docs/CHANGELOG.md"
+    }
+  ],
+  "decisions": []
+}

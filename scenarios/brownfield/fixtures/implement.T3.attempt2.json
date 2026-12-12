@@ -1,0 +1,50 @@
+{
+  "summary": "Fixed inverted expiry predicate reported by the test stage (now uses Link.isExpiredAt); aliases, expiry, API and tests unchanged otherwise",
+  "files": [
+    {
+      "path": "src/main/java/dev/agentic/shortener/service/LinkService.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T3/src/main/java/dev/agentic/shortener/service/LinkService.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/LinkDtos.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T3/src/main/java/dev/agentic/shortener/web/LinkDtos.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/LinkController.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T3/src/main/java/dev/agentic/shortener/web/LinkController.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T3/src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/MutableClock.java",
+      "action": "CREATE",
+      "contentFrom": "files/T3/src/test/java/dev/agentic/shortener/MutableClock.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/AliasAndExpiryIntegrationTest.java",
+      "action": "CREATE",
+      "contentFrom": "files/T3/src/test/java/dev/agentic/shortener/AliasAndExpiryIntegrationTest.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/LinkServiceTest.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T3/src/test/java/dev/agentic/shortener/LinkServiceTest.java"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-IMPL-2",
+      "statement": "Use the domain predicate Link.isExpiredAt in the service instead of re-implementing the comparison",
+      "rationale": "The failing tests showed the inline comparison was inverted; a single tested predicate prevents divergence",
+      "alternatives": [],
+      "assumption": false,
+      "confidence": 0.85
+    }
+  ]
+}

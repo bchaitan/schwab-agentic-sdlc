@@ -1,0 +1,16 @@
+{
+  "summary": "Link service: implemented LinkService.java, LinkServiceTest.java",
+  "files": [
+    {
+      "path": "src/main/java/dev/agentic/shortener/service/LinkService.java",
+      "action": "CREATE",
+      "contentFrom": "files/v1/src/main/java/dev/agentic/shortener/service/LinkService.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/LinkServiceTest.java",
+      "action": "CREATE",
+      "contentFrom": "files/v1/src/test/java/dev/agentic/shortener/LinkServiceTest.java"
+    }
+  ],
+  "decisions": []
+}

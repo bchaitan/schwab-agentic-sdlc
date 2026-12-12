@@ -1,0 +1,107 @@
+{
+  "title": "Custom aliases, link expiry and fix for #42",
+  "problemStatement": "Extend the link model and API with optional custom aliases and expiry without breaking existing clients or stored links, and eliminate the silent link-overwrite defect.",
+  "changeType": "BROWNFIELD",
+  "functional": [
+    {
+      "id": "FR-1",
+      "text": "POST /api/v1/links accepts optional customAlias; if taken, respond 409 and never overwrite.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-2",
+      "text": "Aliases are 3-32 chars of [A-Za-z0-9_-] and may not shadow routes (api, healthz, readyz, ...).",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-3",
+      "text": "POST /api/v1/links accepts optional expiresAt (ISO-8601), which must be in the future.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-4",
+      "text": "GET /{code} on an expired link returns 410 Gone and does not count a click.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-5",
+      "text": "Metadata responses include expiresAt.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-6",
+      "text": "Bug #42: creating a link must never overwrite an existing link.",
+      "priority": "MUST"
+    }
+  ],
+  "nonFunctional": [
+    {
+      "id": "NFR-1",
+      "text": "Backward compatible: existing requests/responses and existing rows keep working (additive, nullable column).",
+      "priority": "MUST"
+    },
+    {
+      "id": "NFR-2",
+      "text": "Regression tests for #42 and for alias/expiry behavior.",
+      "priority": "MUST"
+    },
+    {
+      "id": "NFR-3",
+      "text": "Short codes must be generated from a CSPRNG.",
+      "priority": "MUST"
+    }
+  ],
+  "ambiguities": [
+    {
+      "id": "AMB-1",
+      "question": "What status for an expired link: 404 or 410?",
+      "severity": "NON_BLOCKING",
+      "proposedAssumption": "410 Gone: the link existed; clients can distinguish expiry from typos."
+    },
+    {
+      "id": "AMB-2",
+      "question": "Should expired links still expose stats?",
+      "severity": "NON_BLOCKING",
+      "proposedAssumption": "Yes; metadata and stats remain readable after expiry."
+    },
+    {
+      "id": "AMB-3",
+      "question": "Maximum expiry horizon?",
+      "severity": "NON_BLOCKING",
+      "proposedAssumption": "5 years."
+    }
+  ],
+  "outOfScope": [
+    "Editing a link after creation",
+    "Alias ownership/authentication"
+  ],
+  "acceptanceCriteria": [
+    "Creating with an unused alias returns 201 with code == alias",
+    "Creating with a taken alias returns 409 and the original link still redirects to its URL",
+    "Reserved or malformed aliases return 400",
+    "A link redirects before expiresAt and returns 410 after it",
+    "expiresAt in the past returns 400",
+    "Regression test proves a code collision retries instead of overwriting",
+    "All pre-existing tests still pass"
+  ],
+  "decisions": [
+    {
+      "id": "D-REQ-1",
+      "statement": "Treat #42 as a data-integrity defect with highest priority",
+      "rationale": "Silent overwrite redirects users to the wrong destination (security and trust impact)",
+      "alternatives": [],
+      "assumption": false,
+      "confidence": 0.85
+    },
+    {
+      "id": "D-REQ-2",
+      "statement": "Expired links return 410 and keep stats",
+      "rationale": "Distinguishes expiry from unknown codes; analytics remain valuable",
+      "alternatives": [
+        "404 (hides expiry)"
+      ],
+      "assumption": true,
+      "confidence": 0.8
+    }
+  ]
+}

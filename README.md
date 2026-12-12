@@ -1,0 +1,122 @@
+# Agentic SDLC Orchestrator
+
+A working prototype that turns a requirement into a **reviewable engineering outcome** (code, tests, API docs,
+a release-readiness report and a tamper-evident audit trail) by running specialist AI agents through a
+**governed, stateful dependency graph** with human approval checkpoints.
+
+It is demonstrated on a URL shortener service (Spring Boot) across three scenarios:
+
+| Scenario | Request | What it shows |
+|---|---|---|
+| **Greenfield** | "Build a URL shortener service…" (empty repo) | requirement normalization, task decomposition (6 tasks), parallel branches, 26 generated tests passing, risk-based approvals |
+| **Brownfield** | "Add custom aliases and expiry, fix bug #42…" (existing legacy code) | codebase reasoning (repo map, root cause of #42), a test failure fed back to the coding agent, rollback, re-approval, fix |
+| **Ambiguous** | "Make the URL shortener more reliable." | blocking clarification, recorded assumptions, mid-flight requirement change, dynamic re-planning of only the affected stages |
+
+Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), then [docs/ENGINEERING_SUMMARY.md](docs/ENGINEERING_SUMMARY.md).
+Sample outputs from each scenario are in [examples/](examples/).
+
+```
+requirements ─┬─ impact_analysis ─┐
+              └─ design ──────────┴─ plan ─[HITL]─ implement ─[HITL]─┬─ test ──────────┐
+                                                     ▲               ├─ security_review ┼─ release_review ─[HITL]─ tag
+                                                     └─ feedback ────┤                  │
+                                                                     └─ docs ───────────┘
+```
+
+## Quick start
+
+Requirements: **Java 17+** and **git**. Maven is downloaded automatically by the wrapper.
+
+```bash
+./sdlc --help                      # builds the orchestrator on first use
+./demo.sh                          # runs all three scenarios end to end (replay mode, ~3-5 min first time)
+```
+
+Or step through a scenario yourself:
+
+```bash
+./sdlc run greenfield              # stops at the first human checkpoint and prints what to do next
+./sdlc status <run-id>
+./sdlc approve <run-id> plan --by <you> --note "looks good"     # resumes automatically
+./sdlc reject  <run-id> implement --by <you> --note "use SecureRandom"   # agent re-runs with your feedback
+./sdlc run greenfield -i           # interactive: approve/reject in the terminal
+```
+
+Each run produces:
+
+* `runs/<run-id>/workspace/`: the generated code as a git repo with **one commit per stage**
+  (`git log` and `git diff` to review; run it with `./mvnw -f runs/<run-id>/workspace/pom.xml spring-boot:run`)
+* `runs/<run-id>/REPORT.md`: requirements, decomposition, design decisions, diff, test and policy results,
+  approvals, decision lineage, timeline and reliability metrics
+* `runs/<run-id>/artifacts/*.json`: every stage's typed output
+
+### Live mode (Claude)
+
+```bash
+export ANTHROPIC_API_KEY=...       # never put the key in a file in this repo
+./sdlc run greenfield --mode claude --auto-approve medium
+```
+
+| `--mode` | Providers (fallback chain) |
+|---|---|
+| `fixture` | reference replay of curated outputs (deterministic, no key, used by `demo.sh`) |
+| `claude` | Claude Opus 5.5 → Claude Sonnet 5.5 |
+| `hybrid` | Claude Opus 5.5 → reference replay |
+| `auto` (default) | `claude` if `ANTHROPIC_API_KEY` is set, else `fixture` |
+
+Every model call goes through structured outputs (the artifact records are the JSON schema), is logged with
+tokens and latency, and is labeled in the report as live or replay.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `run <scenario> [--mode] [--auto-approve none\|low\|medium\|high\|all] [-i]` | start a run |
+| `status [run]` | list runs, or stages of one run with next steps |
+| `approve / reject <run> <stage> --by <name> [--note]` | human checkpoint decisions (reject = feedback to the agent) |
+| `clarify <run> AMB-1="answer" …` | answer blocking ambiguities |
+| `amend <run> --append "…"` / `--requirement "…"` | change the requirement mid-run (dynamic re-plan) |
+| `stop <run>` / `resume <run>` | safe-stop at the next safe point (with rollback) and continue later |
+| `retry <run> <stage> --by <name>` | escalation: fresh retry budget for a FAILED stage after a human fix |
+| `report <run>` · `audit [run] [--verify-only]` · `lineage <run>` · `metrics [run]` · `graph` | review and observability |
+
+## Repository layout
+
+```
+src/main/java/dev/agentic/sdlc/
+  graph/       PipelineGraph, StageSpec, ApprovalPolicy, Risk, StageStatus
+  engine/      Orchestrator (scheduler, retries, feedback edge, approvals, re-plan, safe-stop), Gates, ApprovalBroker
+  agents/      LLM agents (requirements, impact, design, plan, implementation, docs), RepoMap,
+               deterministic agents (test via Maven, security via policy engine, release checklist)
+  llm/         LlmGateway (fallback chain, budget, telemetry), ClaudeProvider (Anthropic Java SDK), FixtureProvider
+  policy/      PolicyEngine (security, compliance, change control), RiskAssessor
+  store/       RunStore (SQLite: state, artifacts, decisions, approvals, hash-chained audit, LLM calls)
+  workspace/   Workspace (git checkpoints, rollback, path sandbox)
+  report/      RunReport (REPORT.md), Metrics
+  cli/         SdlcCli (picocli)
+src/test/java/ orchestrator unit tests (fake agents) for graph, gates, policy and the control plane
+scenarios/     greenfield | brownfield (seed = legacy code with bug #42) | ambiguous (seed = v1)
+               each with scenario.yaml and fixtures/ (reference replay outputs)
+docs/          ARCHITECTURE.md, ENGINEERING_SUMMARY.md, SCENARIOS.md
+examples/      reports and artifacts from the three scenario runs
+```
+
+## Testing approach
+
+* **Orchestrator** (`./mvnw test`, 20 tests): the control plane is tested with deterministic fake agents on a
+  small graph: parallel branches actually overlap (latch), transient errors are retried with feedback, a failing
+  verification feeds back to the mutating stage with rollback, exhausted budgets fail safely and restore the last
+  good workspace, approvals pause/resume and rejections carry feedback, amendments re-plan only the affected
+  subgraph and void stale approvals, unchanged outputs do not re-plan, safe-stop halts and resumes, the audit
+  chain detects tampering, and agents cannot write outside the workspace. Gates, policy rules and graph
+  validation have their own unit tests.
+* **Generated service**: every run executes the generated project's own test suite (`mvn test`) as a gate.
+  The reference outputs carry 26 (greenfield), 32 (brownfield) and 33 (ambiguous) tests: unit tests (URL safety,
+  code generation, collision handling, analytics buffering, outage fallback) and MockMvc integration tests.
+* **End to end**: `demo.sh` drives all three scenarios through every checkpoint.
+
+## Limitations
+
+See [docs/ENGINEERING_SUMMARY.md](docs/ENGINEERING_SUMMARY.md#limitations). In short: single-process executor,
+CLI-only approvals, Java-specific repo analysis, heuristic security scanning, and replay fixtures that are curated
+reference outputs (live runs use Claude and are non-deterministic, which is what the gates are for).

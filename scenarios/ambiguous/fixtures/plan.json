@@ -1,0 +1,47 @@
+{
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Batched, best-effort analytics",
+      "description": "ClickRecorder that drops on failure; batched insert; config.",
+      "dependsOn": [],
+      "files": [
+        "src/main/java/dev/agentic/shortener/service/ClickRecorder.java",
+        "src/main/java/dev/agentic/shortener/repository/LinkRepository.java",
+        "src/main/java/dev/agentic/shortener/config/ShortenerProperties.java"
+      ],
+      "acceptanceCriteria": [
+        "Redirect unaffected by click failures"
+      ],
+      "risk": "MEDIUM"
+    },
+    {
+      "id": "T2",
+      "title": "Outage fallback and readiness",
+      "description": "LinkCache, resilient resolve, 503 mapping, readiness detail, ops endpoint.",
+      "dependsOn": [
+        "T1"
+      ],
+      "files": [
+        "src/main/java/dev/agentic/shortener/service/LinkCache.java",
+        "src/main/java/dev/agentic/shortener/service/LinkService.java",
+        "src/main/java/dev/agentic/shortener/web/HealthController.java",
+        "src/main/java/dev/agentic/shortener/web/OpsController.java"
+      ],
+      "acceptanceCriteria": [
+        "Hot link redirects with DB down"
+      ],
+      "risk": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-PLAN-1",
+      "statement": "Two tasks: analytics decoupling, then lookup fallback",
+      "rationale": "Each independently testable",
+      "alternatives": [],
+      "assumption": false,
+      "confidence": 0.85
+    }
+  ]
+}

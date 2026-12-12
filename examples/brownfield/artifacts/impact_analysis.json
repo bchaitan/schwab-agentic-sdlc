@@ -1,0 +1,54 @@
+{
+  "impactedModules" : [ {
+    "path" : "src/main/java/dev/agentic/shortener/repository/LinkRepository.java",
+    "reason" : "Root cause of #42: MERGE (upsert) on insert overwrites existing codes; needs expires_at read/write",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/service/CodeGenerator.java",
+    "reason" : "java.util.Random: predictable codes and higher collision rate (contributes to #42)",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/service/LinkService.java",
+    "reason" : "No collision handling; must add alias, expiry validation and expiry check on resolve",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/domain/Link.java",
+    "reason" : "Add nullable expiresAt and expiry predicate",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/web/LinkDtos.java",
+    "reason" : "Request gains customAlias/expiresAt; response gains expiresAt (additive)",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/web/LinkController.java",
+    "reason" : "Pass new fields to the service",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java",
+    "reason" : "Map conflict (409), expired (410), invalid request (400)",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/resources/schema.sql",
+    "reason" : "Additive nullable expires_at column",
+    "changeType" : "MODIFY"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/domain/AliasConflictException.java",
+    "reason" : "New error type",
+    "changeType" : "CREATE"
+  }, {
+    "path" : "src/main/java/dev/agentic/shortener/domain/LinkExpiredException.java",
+    "reason" : "New error type",
+    "changeType" : "CREATE"
+  } ],
+  "impactedApis" : [ "POST /api/v1/links (request + response, additive)", "GET /{code} (new 410 outcome)", "GET /api/v1/links/{code} (response adds expiresAt)" ],
+  "dataFlows" : [ "create: controller → service (validate alias/expiry) → repository INSERT (no upsert)", "redirect: controller → service.resolve (expiry check before click record) → repository" ],
+  "risks" : [ "Schema change on a live table: must be additive and nullable to stay backward compatible", "Aliases share the code namespace with generated codes: reserved words must not shadow routes", "RedirectController, stats and delete paths depend on LinkService and must be regression-tested" ],
+  "decisions" : [ {
+    "id" : "D-IMP-1",
+    "statement" : "Root cause of #42 is the MERGE upsert combined with a weak generator, not concurrency",
+    "rationale" : "Upsert turns any collision into a silent overwrite; Random(4-7 chars) makes collisions likely enough to be seen in production",
+    "alternatives" : [ "Race between concurrent inserts (would need the same code anyway)" ],
+    "assumption" : false,
+    "confidence" : 0.85
+  } ]
+}

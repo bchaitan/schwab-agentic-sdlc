@@ -1,0 +1,61 @@
+{
+  "summary": "Additive extension of the existing layers. Insert-only persistence with collision retry fixes #42; aliases reuse the code primary key so uniqueness is enforced by the database; expiry is a nullable column checked on resolve.",
+  "components": [
+    "LinkService: alias validation + reserved words, expiry validation, collision retry, expiry check on resolve",
+    "LinkRepository: INSERT (no MERGE), read/write expires_at",
+    "Link: expiresAt + isExpiredAt(now)",
+    "ApiExceptionHandler: 409/410/400 mappings",
+    "schema.sql: ALTER TABLE links ADD COLUMN IF NOT EXISTS expires_at"
+  ],
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/api/v1/links",
+      "description": "Adds optional customAlias and expiresAt"
+    },
+    {
+      "method": "GET",
+      "path": "/{code}",
+      "description": "410 Gone when expired"
+    }
+  ],
+  "dataModel": [
+    "links.expires_at TIMESTAMP NULL (new)"
+  ],
+  "risks": [
+    "Alias squatting is possible without authentication (accepted for this release)",
+    "Clock skew between instances affects expiry by seconds (acceptable)"
+  ],
+  "decisions": [
+    {
+      "id": "D-DES-1",
+      "statement": "Aliases live in the same code column/PK as generated codes",
+      "rationale": "Single lookup path for redirects; DB enforces uniqueness atomically",
+      "alternatives": [
+        "Separate alias table (two lookups, race-prone)"
+      ],
+      "assumption": false,
+      "confidence": 0.85
+    },
+    {
+      "id": "D-DES-2",
+      "statement": "Fix #42 by insert-only + bounded retry + SecureRandom",
+      "rationale": "Makes overwrite impossible by construction instead of less likely",
+      "alternatives": [
+        "Check-then-insert (racy)"
+      ],
+      "assumption": false,
+      "confidence": 0.85
+    },
+    {
+      "id": "D-DES-3",
+      "statement": "Additive nullable column via IF NOT EXISTS",
+      "rationale": "Zero-downtime and backward compatible for existing rows",
+      "alternatives": [
+        "New table (unneeded)"
+      ],
+      "assumption": false,
+      "confidence": 0.85
+    }
+  ]
+}

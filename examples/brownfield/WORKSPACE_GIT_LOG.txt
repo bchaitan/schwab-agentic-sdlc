@@ -1,0 +1,57 @@
+206a261 docs (run brownfield-mxky3cvo-224c, attempt 1)
+
+ CHANGELOG.md | 14 ++++++++++++++
+ README.md    |  8 +++++---
+ docs/API.md  | 14 +++++++++++++-
+ 3 files changed, 32 insertions(+), 4 deletions(-)
+a058984 implement (run brownfield-mxky3cvo-224c, attempt 2)
+
+ .../shortener/domain/AliasConflictException.java   |  7 ++
+ .../shortener/domain/InvalidRequestException.java  |  7 ++
+ .../java/dev/agentic/shortener/domain/Link.java    | 14 +++-
+ .../shortener/domain/LinkExpiredException.java     |  7 ++
+ .../shortener/repository/LinkRepository.java       | 22 ++++--
+ .../agentic/shortener/service/CodeGenerator.java   |  9 ++-
+ .../dev/agentic/shortener/service/LinkService.java | 60 +++++++++++++++--
+ .../agentic/shortener/web/ApiExceptionHandler.java | 19 +++++-
+ .../dev/agentic/shortener/web/LinkController.java  |  2 +-
+ .../java/dev/agentic/shortener/web/LinkDtos.java   | 10 ++-
+ src/main/resources/schema.sql                      |  3 +
+ .../shortener/AliasAndExpiryIntegrationTest.java   | 78 ++++++++++++++++++++++
+ .../dev/agentic/shortener/LinkServiceTest.java     | 67 +++++++++++++++++++
+ .../java/dev/agentic/shortener/MutableClock.java   | 24 +++++++
+ 14 files changed, 306 insertions(+), 23 deletions(-)
+60c3793 baseline: workspace seeded
+
+ BUGS.md                                            |  4 +
+ CHANGELOG.md                                       |  9 +++
+ README.md                                          | 51 +++++++++++++
+ docs/API.md                                        | 53 +++++++++++++
+ pom.xml                                            | 52 +++++++++++++
+ .../agentic/shortener/ShortenerApplication.java    | 13 ++++
+ .../dev/agentic/shortener/config/ClockConfig.java  | 14 ++++
+ .../shortener/config/ShortenerProperties.java      | 18 +++++
+ .../domain/CodeSpaceExhaustedException.java        |  8 ++
+ .../shortener/domain/InvalidUrlException.java      |  7 ++
+ .../java/dev/agentic/shortener/domain/Link.java    |  5 ++
+ .../shortener/domain/LinkNotFoundException.java    |  7 ++
+ .../dev/agentic/shortener/domain/LinkStats.java    | 10 +++
+ .../shortener/repository/LinkRepository.java       | 67 +++++++++++++++++
+ .../agentic/shortener/service/CodeGenerator.java   | 26 +++++++
+ .../dev/agentic/shortener/service/LinkService.java | 56 ++++++++++++++
+ .../agentic/shortener/service/UrlValidator.java    | 66 +++++++++++++++++
+ .../agentic/shortener/web/ApiExceptionHandler.java | 45 +++++++++++
+ .../agentic/shortener/web/HealthController.java    | 35 +++++++++
+ .../dev/agentic/shortener/web/LinkController.java  | 53 +++++++++++++
+ .../java/dev/agentic/shortener/web/LinkDtos.java   | 18 +++++
+ .../dev/agentic/shortener/web/RateLimitFilter.java | 79 ++++++++++++++++++++
+ .../agentic/shortener/web/RedirectController.java  | 34 +++++++++
+ .../dev/agentic/shortener/web/RequestIdFilter.java | 38 ++++++++++
+ src/main/resources/application.properties          | 15 ++++
+ src/main/resources/schema.sql                      | 14 ++++
+ .../dev/agentic/shortener/CodeGeneratorTest.java   | 25 +++++++
+ .../agentic/shortener/LinkApiIntegrationTest.java  | 86 ++++++++++++++++++++++
+ .../shortener/RateLimitIntegrationTest.java        | 32 ++++++++
+ .../dev/agentic/shortener/UrlValidatorTest.java    | 36 +++++++++
+ src/test/resources/application.properties          |  6 ++
+ 31 files changed, 982 insertions(+)

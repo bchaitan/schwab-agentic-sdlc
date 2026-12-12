@@ -1,0 +1,87 @@
+package dev.agentic.sdlc.llm;
+
+import com.anthropic.client.AnthropicClient;
+import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.anthropic.errors.AnthropicServiceException;
+import com.anthropic.errors.AnthropicIoException;
+import com.anthropic.errors.RateLimitException;
+import com.anthropic.errors.InternalServerException;
+import com.anthropic.models.messages.MessageCreateParams;
+import com.anthropic.models.messages.StopReason;
+import com.anthropic.models.messages.StructuredMessage;
+import com.anthropic.models.messages.StructuredMessageCreateParams;
+
+import java.time.Duration;
+
+/**
+ * Claude via the official Anthropic Java SDK, using structured outputs so every
+ * response is schema-valid for the requested artifact record. The SDK already
+ * retries transient failures (429/5xx/connection) with backoff; this class maps
+ * what is left into the orchestrator's failure taxonomy.
+ */
+public final class ClaudeProvider implements LlmProvider {
+
+    private final AnthropicClient client;
+    private final String model;
+
+    public ClaudeProvider(String model) {
+        this.model = model;
+        this.client = AnthropicOkHttpClient.builder()
+                .fromEnv()
+                .timeout(Duration.ofMinutes(10))
+                .maxRetries(2)
+                .build();
+    }
+
+    public static boolean credentialsPresent() {
+        String key = System.getenv("ANTHROPIC_API_KEY");
+        String token = System.getenv("ANTHROPIC_AUTH_TOKEN");
+        return (key != null && !key.isBlank()) || (token != null && !token.isBlank());
+    }
+
+    @Override
+    public String name() {
+        return "claude:" + model;
+    }
+
+    @Override
+    public <T> LlmResult<T> generate(LlmRequest req, Class<T> type) {
+        long start = System.currentTimeMillis();
+        StructuredMessageCreateParams<T> params = MessageCreateParams.builder()
+                .model(model)
+                .maxTokens(req.maxTokens())
+                .system(req.system())
+                .addUserMessage(req.user())
+                .outputConfig(type)
+                .build();
+        try {
+            StructuredMessage<T> response = client.messages().create(params);
+            StopReason stop = response.stopReason().orElse(null);
+            if (StopReason.REFUSAL.equals(stop)) {
+                String detail = response.stopDetails()
+                        .map(d -> " (category=" + d.category().map(Object::toString).orElse("unknown")
+                                + d.explanation().map(x -> ", " + x).orElse("") + ")")
+                        .orElse("");
+                throw new LlmException(LlmException.Kind.REFUSAL, "model declined the request" + detail);
+            }
+            if (StopReason.MAX_TOKENS.equals(stop)) {
+                throw new LlmException(LlmException.Kind.INVALID_OUTPUT, "output truncated at max_tokens=" + req.maxTokens());
+            }
+            T value = response.content().stream()
+                    .flatMap(cb -> cb.text().stream())
+                    .map(t -> t.text())
+                    .findFirst()
+                    .orElseThrow(() -> new LlmException(LlmException.Kind.INVALID_OUTPUT, "no structured text block in response"));
+            return new LlmResult<>(value, name(), model, response.usage().inputTokens(), response.usage().outputTokens(),
+                    System.currentTimeMillis() - start);
+        } catch (RateLimitException | InternalServerException | AnthropicIoException e) {
+            throw new LlmException(LlmException.Kind.TRANSIENT, e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+        } catch (AnthropicServiceException e) {
+            throw new LlmException(LlmException.Kind.UNAVAILABLE, "API error " + e.statusCode() + ": " + e.getMessage(), e);
+        } catch (LlmException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new LlmException(LlmException.Kind.INVALID_OUTPUT, "could not parse structured output: " + e.getMessage(), e);
+        }
+    }
+}

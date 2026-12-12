@@ -1,0 +1,4 @@
+{
+  "findings" : [ ],
+  "checksRun" : [ "secrets", "command-exec", "sql-injection", "deserialization", "tls", "weak-random", "cors", "dependency-allowlist", "protected-paths", "change-size" ]
+}

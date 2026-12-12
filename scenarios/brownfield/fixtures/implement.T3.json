@@ -1,0 +1,41 @@
+{
+  "summary": "Aliases with reserved words and conflict handling; expiry validation and resolve-time expiry check; API and error mapping; tests",
+  "files": [
+    {
+      "path": "src/main/java/dev/agentic/shortener/service/LinkService.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T3-draft/src/main/java/dev/agentic/shortener/service/LinkService.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/LinkDtos.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T3-draft/src/main/java/dev/agentic/shortener/web/LinkDtos.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/LinkController.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T3-draft/src/main/java/dev/agentic/shortener/web/LinkController.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T3-draft/src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/MutableClock.java",
+      "action": "CREATE",
+      "contentFrom": "files/T3-draft/src/test/java/dev/agentic/shortener/MutableClock.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/AliasAndExpiryIntegrationTest.java",
+      "action": "CREATE",
+      "contentFrom": "files/T3-draft/src/test/java/dev/agentic/shortener/AliasAndExpiryIntegrationTest.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/LinkServiceTest.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T3-draft/src/test/java/dev/agentic/shortener/LinkServiceTest.java"
+    }
+  ],
+  "decisions": []
+}

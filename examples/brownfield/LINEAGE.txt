@@ -1,0 +1,32 @@
+● requirements     RequirementSpec 368252d837a1  <- []
+      D-REQ-1 Treat #42 as a data-integrity defect with highest priority
+         why: Silent overwrite redirects users to the wrong destination (security and trust impact)
+      D-REQ-2 [assumption] Expired links return 410 and keep stats
+         why: Distinguishes expiry from unknown codes; analytics remain valuable
+● design           DesignDoc       00d90245b98c  <- ["requirements:368252d837a1"]
+      D-DES-1 Aliases live in the same code column/PK as generated codes
+         why: Single lookup path for redirects; DB enforces uniqueness atomically
+      D-DES-2 Fix #42 by insert-only + bounded retry + SecureRandom
+         why: Makes overwrite impossible by construction instead of less likely
+      D-DES-3 Additive nullable column via IF NOT EXISTS
+         why: Zero-downtime and backward compatible for existing rows
+● impact_analysis  ImpactReport    bbe4c8447c86  <- ["requirements:368252d837a1"]
+      D-IMP-1 Root cause of #42 is the MERGE upsert combined with a weak generator, not concurrency
+         why: Upsert turns any collision into a silent overwrite; Random(4-7 chars) makes collisions likely enough to be seen in production
+● plan             Plan            8d365f6e7ef3  <- ["design:00d90245b98c","impact_analysis:bbe4c8447c86"]
+      D-PLAN-1 Ship the bug fix first as its own task
+         why: Smallest independently verifiable change; it can be released alone if the features slip
+○ implement        ChangeSet       8d3d6847c109  <- ["plan:8d365f6e7ef3"]
+● security_review  SecurityReport  63579de57736  <- ["implement:8d3d6847c109"]
+● docs             ChangeSet       b50102ff7688  <- ["implement:8d3d6847c109"]
+○ test             TestReport      e8846eb5437f  <- ["implement:8d3d6847c109"]
+● implement        ChangeSet       fe4a9ac3d423  <- ["plan:8d365f6e7ef3"]
+      D-IMPL-1 Retry budget of 5 collisions, then 503
+         why: At 62^7 codes, 5 consecutive collisions indicate a systemic problem worth surfacing
+      D-IMPL-2 Use the domain predicate Link.isExpiredAt in the service instead of re-implementing the comparison
+         why: The failing tests showed the inline comparison was inverted; a single tested predicate prevents divergence
+● security_review  SecurityReport  63579de57736  <- ["implement:fe4a9ac3d423"]
+● docs             ChangeSet       b50102ff7688  <- ["implement:fe4a9ac3d423"]
+● test             TestReport      6720808a421b  <- ["implement:fe4a9ac3d423"]
+● release_review   ReleaseReport   e4a98aa66561  <- ["test:6720808a421b","security_review:63579de57736","docs:b50102ff7688"]
+(● current artifact, ○ superseded by retry or re-plan)

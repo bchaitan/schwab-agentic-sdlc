@@ -1,0 +1,41 @@
+{
+  "summary": "Resilient resolve with cache fallback: LinkCache.java, LinkService.java, ServiceUnavailableException.java, ApiExceptionHandler.java, RedirectResilienceTest.java, LinkServiceTest.java, LinkApiIntegrationTest.java",
+  "files": [
+    {
+      "path": "src/main/java/dev/agentic/shortener/service/LinkCache.java",
+      "action": "CREATE",
+      "contentFrom": "files/v3/src/main/java/dev/agentic/shortener/service/LinkCache.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/service/LinkService.java",
+      "action": "MODIFY",
+      "contentFrom": "files/v3/src/main/java/dev/agentic/shortener/service/LinkService.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/domain/ServiceUnavailableException.java",
+      "action": "CREATE",
+      "contentFrom": "files/v3/src/main/java/dev/agentic/shortener/domain/ServiceUnavailableException.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java",
+      "action": "MODIFY",
+      "contentFrom": "files/v3/src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/RedirectResilienceTest.java",
+      "action": "CREATE",
+      "contentFrom": "files/v3/src/test/java/dev/agentic/shortener/RedirectResilienceTest.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/LinkServiceTest.java",
+      "action": "MODIFY",
+      "contentFrom": "files/v3/src/test/java/dev/agentic/shortener/LinkServiceTest.java"
+    },
+    {
+      "path": "src/test/java/dev/agentic/shortener/LinkApiIntegrationTest.java",
+      "action": "MODIFY",
+      "contentFrom": "files/v3/src/test/java/dev/agentic/shortener/LinkApiIntegrationTest.java"
+    }
+  ],
+  "decisions": []
+}

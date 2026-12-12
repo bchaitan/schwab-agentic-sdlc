@@ -1,0 +1,75 @@
+{
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Fix #42: insert-only persistence, collision retry, SecureRandom codes",
+      "description": "Replace MERGE with INSERT, add bounded retry in the service, switch to SecureRandom, add regression tests.",
+      "dependsOn": [],
+      "files": [
+        "src/main/java/dev/agentic/shortener/repository/LinkRepository.java",
+        "src/main/java/dev/agentic/shortener/service/CodeGenerator.java",
+        "src/main/java/dev/agentic/shortener/service/LinkService.java",
+        "src/test/java/dev/agentic/shortener/LinkServiceTest.java"
+      ],
+      "acceptanceCriteria": [
+        "Regression test: a duplicate code is retried and never overwrites",
+        "Generator uses SecureRandom"
+      ],
+      "risk": "MEDIUM"
+    },
+    {
+      "id": "T2",
+      "title": "Expiry in schema and domain",
+      "description": "Nullable expires_at column; Link.expiresAt; repository mapping; new domain exceptions.",
+      "dependsOn": [
+        "T1"
+      ],
+      "files": [
+        "src/main/resources/schema.sql",
+        "src/main/java/dev/agentic/shortener/domain/Link.java",
+        "src/main/java/dev/agentic/shortener/repository/LinkRepository.java",
+        "src/main/java/dev/agentic/shortener/domain/LinkExpiredException.java",
+        "src/main/java/dev/agentic/shortener/domain/AliasConflictException.java",
+        "src/main/java/dev/agentic/shortener/domain/InvalidRequestException.java"
+      ],
+      "acceptanceCriteria": [
+        "Existing rows load with expiresAt = null",
+        "Column add is idempotent"
+      ],
+      "risk": "HIGH"
+    },
+    {
+      "id": "T3",
+      "title": "Aliases and expiry in service and API",
+      "description": "Service validation and resolve-time expiry check; DTOs, controller, error mapping; integration tests.",
+      "dependsOn": [
+        "T2"
+      ],
+      "files": [
+        "src/main/java/dev/agentic/shortener/service/LinkService.java",
+        "src/main/java/dev/agentic/shortener/web/LinkDtos.java",
+        "src/main/java/dev/agentic/shortener/web/LinkController.java",
+        "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java",
+        "src/test/java/dev/agentic/shortener/MutableClock.java",
+        "src/test/java/dev/agentic/shortener/AliasAndExpiryIntegrationTest.java",
+        "src/test/java/dev/agentic/shortener/LinkServiceTest.java"
+      ],
+      "acceptanceCriteria": [
+        "409 on taken alias",
+        "400 on reserved/malformed alias or past expiry",
+        "307 before expiry, 410 after, stats retained"
+      ],
+      "risk": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D-PLAN-1",
+      "statement": "Ship the bug fix first as its own task",
+      "rationale": "Smallest independently verifiable change; it can be released alone if the features slip",
+      "alternatives": [],
+      "assumption": false,
+      "confidence": 0.85
+    }
+  ]
+}

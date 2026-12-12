@@ -1,0 +1,36 @@
+{
+  "summary": "Added nullable expires_at, Link.expiresAt with isExpiredAt, repository mapping, domain exceptions",
+  "files": [
+    {
+      "path": "src/main/resources/schema.sql",
+      "action": "MODIFY",
+      "contentFrom": "files/T2/src/main/resources/schema.sql"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/domain/Link.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T2/src/main/java/dev/agentic/shortener/domain/Link.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/repository/LinkRepository.java",
+      "action": "MODIFY",
+      "contentFrom": "files/T2/src/main/java/dev/agentic/shortener/repository/LinkRepository.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/domain/LinkExpiredException.java",
+      "action": "CREATE",
+      "contentFrom": "files/T2/src/main/java/dev/agentic/shortener/domain/LinkExpiredException.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/domain/AliasConflictException.java",
+      "action": "CREATE",
+      "contentFrom": "files/T2/src/main/java/dev/agentic/shortener/domain/AliasConflictException.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/domain/InvalidRequestException.java",
+      "action": "CREATE",
+      "contentFrom": "files/T2/src/main/java/dev/agentic/shortener/domain/InvalidRequestException.java"
+    }
+  ],
+  "decisions": []
+}

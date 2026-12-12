@@ -1,0 +1,132 @@
+{
+  "title": "URL shortener service (v1)",
+  "problemStatement": "Provide an internet-facing HTTP service that maps long URLs to short, unguessable codes, redirects visitors, records click analytics, and is operable in production (health, rate limiting, safe input handling).",
+  "changeType": "GREENFIELD",
+  "functional": [
+    {
+      "id": "FR-1",
+      "text": "Create a short link for a valid absolute http(s) URL; return code, short URL, target URL and creation time.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-2",
+      "text": "GET /{code} redirects to the target URL and records a click with timestamp and referrer.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-3",
+      "text": "Return link metadata by code.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-4",
+      "text": "Return analytics per link: total clicks, clicks per day, top referrers.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-5",
+      "text": "Delete a link and its analytics.",
+      "priority": "MUST"
+    },
+    {
+      "id": "FR-6",
+      "text": "Expose liveness and readiness endpoints.",
+      "priority": "MUST"
+    }
+  ],
+  "nonFunctional": [
+    {
+      "id": "NFR-1",
+      "text": "Security: reject non-http(s) schemes, credentials in URLs, loopback/private/link-local hosts and self-links (open-redirect/SSRF abuse).",
+      "priority": "MUST"
+    },
+    {
+      "id": "NFR-2",
+      "text": "Abuse protection: rate-limit link creation per client.",
+      "priority": "MUST"
+    },
+    {
+      "id": "NFR-3",
+      "text": "Codes must be unguessable and must never overwrite an existing link.",
+      "priority": "MUST"
+    },
+    {
+      "id": "NFR-4",
+      "text": "Errors use a consistent machine-readable format without leaking internals.",
+      "priority": "MUST"
+    },
+    {
+      "id": "NFR-5",
+      "text": "Traceability: request id on every response and in logs.",
+      "priority": "MUST"
+    },
+    {
+      "id": "NFR-6",
+      "text": "Testability: unit and integration tests run with mvn test, no external services.",
+      "priority": "MUST"
+    }
+  ],
+  "ambiguities": [
+    {
+      "id": "AMB-1",
+      "question": "Which redirect status code: 301 (cacheable) or 302/307?",
+      "severity": "NON_BLOCKING",
+      "proposedAssumption": "Use 307 + Cache-Control: no-store so every click is counted and method is preserved."
+    },
+    {
+      "id": "AMB-2",
+      "question": "What datastore is expected in production?",
+      "severity": "NON_BLOCKING",
+      "proposedAssumption": "JDBC behind a repository; H2 (PostgreSQL mode) by default, Postgres via SHORTENER_DB_URL."
+    },
+    {
+      "id": "AMB-3",
+      "question": "Is authentication required for creating links?",
+      "severity": "NON_BLOCKING",
+      "proposedAssumption": "Not in v1; mitigate abuse with rate limiting and URL validation; auth is a follow-up."
+    },
+    {
+      "id": "AMB-4",
+      "question": "What rate limit is acceptable?",
+      "severity": "NON_BLOCKING",
+      "proposedAssumption": "60 creations per minute per client IP, configurable."
+    }
+  ],
+  "outOfScope": [
+    "User accounts and authentication",
+    "Custom aliases and expiry (follow-up)",
+    "Multi-region deployment"
+  ],
+  "acceptanceCriteria": [
+    "POST /api/v1/links with a valid URL returns 201 and a 7-character base62 code",
+    "GET /{code} returns 307 with Location = target URL and increments clicks",
+    "Stats endpoint reports total clicks, per-day counts and top referrers",
+    "Unsafe URLs (javascript:, localhost, 10.x, 169.254.169.254, credentials) are rejected with 400",
+    "More than the configured number of creations per minute returns 429 with Retry-After",
+    "Unknown codes return 404; deleted links return 404",
+    "/healthz and /readyz return 200 when the database is reachable",
+    "mvn test passes"
+  ],
+  "decisions": [
+    {
+      "id": "D-REQ-1",
+      "statement": "Treat analytics as part of v1 scope but keep it to aggregate counts",
+      "rationale": "Requested explicitly; aggregates avoid storing PII beyond referrer",
+      "alternatives": [
+        "Full event export (deferred)"
+      ],
+      "assumption": false,
+      "confidence": 0.85
+    },
+    {
+      "id": "D-REQ-2",
+      "statement": "Proceed on all four ambiguities with recorded assumptions instead of blocking",
+      "rationale": "Each has a safe, reversible default; none changes the architecture",
+      "alternatives": [
+        "Block for clarification"
+      ],
+      "assumption": true,
+      "confidence": 0.8
+    }
+  ]
+}

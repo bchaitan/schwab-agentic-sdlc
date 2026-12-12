@@ -1,0 +1,16 @@
+{
+  "summary": "Readiness detail and ops endpoint: HealthController.java, OpsController.java",
+  "files": [
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/HealthController.java",
+      "action": "MODIFY",
+      "contentFrom": "files/v3/src/main/java/dev/agentic/shortener/web/HealthController.java"
+    },
+    {
+      "path": "src/main/java/dev/agentic/shortener/web/OpsController.java",
+      "action": "CREATE",
+      "contentFrom": "files/v3/src/main/java/dev/agentic/shortener/web/OpsController.java"
+    }
+  ],
+  "decisions": []
+}

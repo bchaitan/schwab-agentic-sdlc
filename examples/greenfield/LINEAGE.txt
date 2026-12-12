@@ -1,0 +1,26 @@
+● requirements     RequirementSpec beb61f93314b  <- []
+      D-REQ-1 Treat analytics as part of v1 scope but keep it to aggregate counts
+         why: Requested explicitly; aggregates avoid storing PII beyond referrer
+      D-REQ-2 [assumption] Proceed on all four ambiguities with recorded assumptions instead of blocking
+         why: Each has a safe, reversible default; none changes the architecture
+● impact_analysis  Map1            76dd1f84fbe6  <- []
+● design           DesignDoc       e0522947aa2d  <- ["requirements:beb61f93314b"]
+      D-DES-1 Random 7-char base62 codes from SecureRandom with insert-only collision retry (max 5)
+         why: Unguessable, no coordination; 62^7≈3.5e12 keeps collision probability negligible; PK guarantees no overwrite
+      D-DES-2 307 Temporary Redirect with Cache-Control: no-store
+         why: Every click reaches the service (accurate analytics); method preserved
+      D-DES-3 JdbcTemplate + schema.sql instead of JPA
+         why: Two tables and simple queries; explicit SQL with bind parameters is easier to review
+      D-DES-4 Separate clicks table aggregated on read
+         why: Simple and correct at this scale; enables per-day/referrer queries
+● plan             Plan            4d7ce20187d2  <- ["design:e0522947aa2d","impact_analysis:76dd1f84fbe6"]
+      D-PLAN-1 Tests ship with the task that introduces the behavior
+         why: Keeps every task independently verifiable
+      D-PLAN-2 T2 and T3 are independent and can be implemented in either order
+         why: Both depend only on the skeleton
+● implement        ChangeSet       3a10f85dbaf6  <- ["plan:4d7ce20187d2"]
+● security_review  SecurityReport  63579de57736  <- ["implement:3a10f85dbaf6"]
+● docs             ChangeSet       e2c612c4635e  <- ["implement:3a10f85dbaf6"]
+● test             TestReport      a0a8221d0b89  <- ["implement:3a10f85dbaf6"]
+● release_review   ReleaseReport   1db3d558e296  <- ["test:a0a8221d0b89","security_review:63579de57736","docs:e2c612c4635e"]
+(● current artifact, ○ superseded by retry or re-plan)

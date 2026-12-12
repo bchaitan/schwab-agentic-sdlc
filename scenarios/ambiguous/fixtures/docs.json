@@ -1,0 +1,21 @@
+{
+  "summary": "Reliability design, failure-mode table and trade-offs; README and changelog updated",
+  "files": [
+    {
+      "path": "README.md",
+      "action": "MODIFY",
+      "contentFrom": "files/docs/README.md"
+    },
+    {
+      "path": "docs/RELIABILITY.md",
+      "action": "CREATE",
+      "contentFrom": "files/docs/docs/RELIABILITY.md"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "action": "MODIFY",
+      "contentFrom": "files/docs/CHANGELOG.md"
+    }
+  ],
+  "decisions": []
+}

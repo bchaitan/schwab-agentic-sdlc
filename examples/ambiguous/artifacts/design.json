@@ -1,0 +1,26 @@
+{
+  "summary" : "Make the redirect path independent of analytics and of brief DB outages: bounded click buffer with batched writes and retry/backoff (no silent loss), LRU cache fallback for lookups, truthful readiness.",
+  "components" : [ "ClickRecorder (bounded queue, scheduled batch flush, requeue + exponential backoff on failure, overflow counted)", "LinkCache (bounded LRU, evict on delete)", "LinkService.resolve (DB lookup → cache fallback → 503)", "HealthController (analytics status)", "OpsController (/api/v1/ops/reliability)" ],
+  "endpoints" : [ {
+    "method" : "GET",
+    "path" : "/api/v1/ops/reliability",
+    "description" : "Buffer/cache health"
+  } ],
+  "dataModel" : [ "No schema change; clicks written in batches" ],
+  "risks" : [ "Events in the in-memory buffer are lost if the process crashes (bounded by flush interval; durable queue/outbox is the follow-up)", "In-memory state is per instance" ],
+  "decisions" : [ {
+    "id" : "D-DES-1",
+    "statement" : "Requeue failed batches and back off exponentially (max 30 s); drop only on overflow and count it",
+    "rationale" : "Requirement FR-5 forbids silent loss; bounded memory keeps the redirect path safe",
+    "alternatives" : [ "Drop on failure (violates FR-5)", "Durable outbox table (more I/O on the hot path)" ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-DES-2",
+    "statement" : "LRU cache of resolved links, evicted on delete",
+    "rationale" : "Targets are immutable after creation, so only deletion invalidates",
+    "alternatives" : [ "TTL cache", "No cache" ],
+    "assumption" : false,
+    "confidence" : 0.85
+  } ]
+}
