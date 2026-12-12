@@ -330,8 +330,16 @@ hand artifacts to each other. It is built for presenting to stakeholders.</p>
 <ul>
   <li>Every run shows a <b>Requirement submitted</b> card above the graph. It updates as the run goes: answers to clarifying
     questions are listed under it, and a mid-run change is shown as <i>Added by the reviewer</i>. The Results tab shows it too.</li>
-  <li>To submit your own: <b>Live pipeline → Run it live</b>, choose <b>Start from</b> (empty repository, or the existing URL
-    shortener code), then edit the <b>Requirement to submit</b> box or click <i>Clear and write my own</i>.</li>
+  <li><b>Before a run:</b> <b>Live pipeline → Run it live</b> (click <i>New run</i> first if a run is attached). Choose <b>Start from</b>
+    (empty repository, or the existing URL shortener code). Under <b>Requirement for this run</b>, pick one:
+    <ul>
+      <li><b>Use the existing requirement</b>: the scenario's requirement is shown read-only so you can check it, then submitted as-is.
+        <i>Edit a copy of this requirement</i> switches to your own version pre-filled with that text.</li>
+      <li><b>Define a new requirement</b>: an empty box for your own feature, change or fix (<i>Start from the existing text</i> fills it in).</li>
+    </ul></li>
+  <li><b>During a run:</b> whenever the run is waiting for you, click <b>✎ Modify requirement</b> on the <i>Requirement submitted</i> card.
+    Choose <i>Add to the requirement</i> (append a rule) or <i>Rewrite the requirement</i> (edit the full text), then
+    <i>Apply change and re-plan</i>. The orchestrator marks Requirements stale and re-runs only the stages whose inputs changed.</li>
   <li>Your own requirement needs <b>Claude</b>: replay mode can only return the recorded URL-shortener outputs, so the console
     blocks that combination. Start the console with the key set:
     <code>export ANTHROPIC_API_KEY='…'</code> then <code>./sdlc serve</code>. The agents target Java 17, Spring Boot and Maven.

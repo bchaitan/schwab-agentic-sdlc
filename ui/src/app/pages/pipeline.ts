@@ -65,13 +65,34 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
               </label>
               <button class="primary" (click)="startLive()" [disabled]="busyAction() || !canStart()">▶ Start run</button>
             </div>
-            <label class="reqlabel">Requirement to submit
-              <span class="muted small">Edit it or write your own. This text goes to the Requirements Analyst.</span>
-              <textarea rows="4" [(ngModel)]="form.requirement" placeholder="Describe the feature, change or fix you want…"></textarea>
-            </label>
-            <div class="row small">
-              <button class="link" (click)="form.requirement = selectedScenario()?.requirement ?? ''">Reset to the scenario's requirement</button>
-              <button class="link" (click)="form.requirement = ''">Clear and write my own</button>
+            <div class="reqpick">
+              <div class="reqpick-title">Requirement for this run <span class="muted small">Check it, then use it as-is or define your own.</span></div>
+              <div class="choices">
+                <label class="choice" [class.on]="form.reqChoice === 'existing'">
+                  <input type="radio" name="reqChoice" value="existing" [ngModel]="form.reqChoice" (ngModelChange)="chooseReq('existing')" />
+                  <b>Use the existing requirement</b><span>The "{{ scenarioLabel(form.scenario) }}" requirement, shown below for review.</span>
+                </label>
+                <label class="choice" [class.on]="form.reqChoice === 'new'">
+                  <input type="radio" name="reqChoice" value="new" [ngModel]="form.reqChoice" (ngModelChange)="chooseReq('new')" />
+                  <b>Define a new requirement</b><span>Write your own feature, change or fix. Needs Claude mode.</span>
+                </label>
+              </div>
+              @if (form.reqChoice === 'existing') {
+                <div class="reqreview">
+                  <div class="muted small">Requirement that will be submitted to the Requirements Analyst:</div>
+                  <div class="reqbody">{{ selectedScenario()?.requirement || 'Loading…' }}</div>
+                  <button class="link" (click)="editCopy()">✎ Edit a copy of this requirement</button>
+                </div>
+              } @else {
+                <label class="reqlabel">Your requirement
+                  <textarea rows="5" [(ngModel)]="form.requirement" placeholder="Example: Add an expiry date to short links. Expired links return 410 Gone and are excluded from the stats endpoint."></textarea>
+                </label>
+                <div class="row small">
+                  <button class="link" (click)="form.requirement = selectedScenario()?.requirement ?? ''">Start from the existing text</button>
+                  <button class="link" (click)="form.requirement = ''">Clear</button>
+                  @if (!form.requirement.trim()) { <span class="muted">Write a requirement to enable Start.</span> }
+                </div>
+              }
             </div>
             @if (customized() && form.mode === 'fixture') {
               <p class="warnmsg">Your own requirement needs <b>Claude</b>. Reference replay can only return the recorded URL-shortener outputs.
@@ -98,9 +119,31 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
         <div class="card reqcard" [class.amended]="reqRev() > 0">
           <div class="reqhead"><span class="ri">📥</span><b>Requirement submitted</b>
             @if (reqRev() > 0) { <span class="tagx">amended mid-run</span> }
-            @if (answerList().length) { <span class="tagx h">{{ answerList().length }} clarification(s) answered</span> }</div>
+            @if (answerList().length) { <span class="tagx h">{{ answerList().length }} clarification(s) answered</span> }
+            <span class="grow"></span>
+            @if (canChangeReq() && !changeOpen) { <button class="small-btn" (click)="openChange()">✎ Modify requirement</button> }</div>
           <div class="reqbody">{{ reqOriginal() }}</div>
-          @if (reqRev() > 0) { <div class="reqadd"><b>Added by the reviewer:</b> {{ amendment() }}</div> }
+          @if (reqRev() > 0) {
+            @if (replaced()) { <div class="reqadd"><b>Rewritten by the reviewer:</b> {{ reqText() }}</div> }
+            @else { <div class="reqadd"><b>Added by the reviewer:</b> {{ amendment() }}</div> }
+          }
+          @if (changeOpen) {
+            <div class="reqchange">
+              <div class="choices">
+                <label class="choice" [class.on]="changeHow === 'append'"><input type="radio" name="changeHow" [checked]="changeHow === 'append'" (change)="setChangeHow('append')" />
+                  <b>Add to the requirement</b><span>Keep the current text and append a new rule.</span></label>
+                <label class="choice" [class.on]="changeHow === 'replace'"><input type="radio" name="changeHow" [checked]="changeHow === 'replace'" (change)="setChangeHow('replace')" />
+                  <b>Rewrite the requirement</b><span>Edit the full text. Replaces what the agents work from.</span></label>
+              </div>
+              <textarea rows="4" [(ngModel)]="changeText" [placeholder]="changeHow === 'append' ? 'Example: Short links must expire after 30 days.' : ''"></textarea>
+              <p class="muted small">The orchestrator marks Requirements stale and re-runs only the stages whose inputs change.
+                @if (liveDetail()?.run?.mode === 'fixture') { In reference replay only the recorded amendment produces matching outputs; use Claude mode for any other change. }</p>
+              <div class="row">
+                <button class="primary" (click)="submitChange()" [disabled]="busyAction() || !changeText.trim()">Apply change and re-plan</button>
+                <button (click)="changeOpen = false">Cancel</button>
+              </div>
+            </div>
+          }
           @if (answerList().length) {
             <ul class="answers">@for (a of answerList(); track a.id) { <li><b>{{ a.id }}:</b> {{ a.text }}</li> }</ul>
           }
@@ -259,6 +302,17 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
     .reqlabel textarea { width: 100%; font-weight: 400; }
     .link { background: none; border: 0; color: var(--accent); padding: 4px 0; margin-right: 16px; font-size: 13px; }
     .warnmsg { background: var(--warn-bg); border-left: 4px solid var(--warn); padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+    .reqpick { margin-top: 14px; border-top: 1px solid var(--line, #ddd); padding-top: 12px; }
+    .reqpick-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+    .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .choice { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 2px; align-items: start; padding: 10px 12px; border: 2px solid var(--line, #ccc); border-radius: 8px; cursor: pointer; font-size: 14px; }
+    .choice input { grid-row: span 2; margin-top: 3px; }
+    .choice span { font-size: 13px; opacity: .8; }
+    .choice.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+    .reqreview { border-left: 4px solid var(--accent); padding: 8px 12px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 5%, transparent); }
+    .reqchange { margin-top: 12px; border-top: 1px dashed var(--line, #ccc); padding-top: 10px; }
+    .reqchange textarea { width: 100%; }
+    .small-btn { font-size: 13px; padding: 4px 10px; }
     .reqcard { margin-top: 12px; border-left: 5px solid var(--accent); }
     .reqcard.amended { border-left-color: var(--human); }
     .reqhead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
@@ -339,7 +393,7 @@ export class Pipeline implements OnInit, OnDestroy {
   readonly liveDetail = signal<RunDetail | null>(null);
   readonly busyAction = signal(false);
   readonly error = signal<string | null>(null);
-  form = { scenario: 'brownfield', mode: 'fixture', autoApprove: 'none', requirement: '' };
+  form = { scenario: 'brownfield', mode: 'fixture', autoApprove: 'none', requirement: '', reqChoice: 'existing' as 'existing' | 'new' };
 
   // requirement as submitted, updated as the run progresses (clarifications, amendments)
   readonly reqText = signal('');
@@ -358,6 +412,7 @@ export class Pipeline implements OnInit, OnDestroy {
     const cur = this.reqText(), orig = this.reqOriginal();
     return cur.startsWith(orig) ? cur.slice(orig.length).trim() : cur;
   });
+  readonly replaced = computed(() => this.reqRev() > 0 && !this.reqText().startsWith(this.reqOriginal()));
   readonly selectedMeta = computed(() => (this.selected() ? STAGE_BY_NAME[this.selected()!] : null));
   readonly selectedArtifact = computed(() => {
     const s = this.selected();
@@ -370,16 +425,51 @@ export class Pipeline implements OnInit, OnDestroy {
     return !!r && r.scenario === 'ambiguous' && r.mode === 'fixture' && r.requirementRev < 2;
   });
   customized() {
+    if (this.form.reqChoice !== 'new') return false;
     const s = this.selectedScenario();
-    return !!s && this.form.requirement.trim() !== s.requirement.trim();
+    return !s || this.form.requirement.trim() !== s.requirement.trim();
   }
   canStart() {
+    if (this.form.reqChoice === 'existing') return !!this.selectedScenario();
     if (!this.form.requirement.trim()) return false;
     return !(this.customized() && this.form.mode === 'fixture');
   }
   pickScenario(name: string) {
     this.form.scenario = name;
-    this.form.requirement = this.scenarios().find((s) => s.name === name)?.requirement ?? '';
+    if (this.form.reqChoice === 'existing') this.form.requirement = this.scenarios().find((s) => s.name === name)?.requirement ?? '';
+  }
+  chooseReq(c: 'existing' | 'new') {
+    this.form.reqChoice = c;
+    this.form.requirement = c === 'existing' ? this.selectedScenario()?.requirement ?? '' : '';
+    if (c === 'new' && this.api.liveModeAvailable()) this.form.mode = 'claude';
+  }
+  editCopy() {
+    this.form.reqChoice = 'new';
+    this.form.requirement = this.selectedScenario()?.requirement ?? '';
+    if (this.api.liveModeAvailable()) this.form.mode = 'claude';
+  }
+  // change the requirement of an attached live run (dynamic re-plan)
+  changeOpen = false;
+  changeHow: 'append' | 'replace' = 'append';
+  changeText = '';
+  canChangeReq() {
+    const d = this.liveDetail();
+    return this.source() === 'live' && !!d && !d.busy && !['COMPLETED', 'HALTED'].includes(d.run.status);
+  }
+  openChange() {
+    this.changeOpen = true;
+    this.changeHow = 'append';
+    this.changeText = '';
+  }
+  setChangeHow(h: 'append' | 'replace') {
+    this.changeHow = h;
+    this.changeText = h === 'replace' ? this.reqText() : '';
+  }
+  submitChange() {
+    const t = this.changeText.trim();
+    if (!t) return;
+    this.act(() => this.changeHow === 'replace' ? this.api.replaceRequirement(this.liveRunId()!, t) : this.api.amend(this.liveRunId()!, t))
+      .then((ok) => { if (ok) this.changeOpen = false; });
   }
   scenarioLabel(name: string) {
     const m: Record<string, string> = {
@@ -670,7 +760,7 @@ export class Pipeline implements OnInit, OnDestroy {
 
   private stopPoll() { if (this.poll) { clearInterval(this.poll); this.poll = null; } }
 
-  private async act(fn: () => Promise<unknown>) {
+  private async act(fn: () => Promise<unknown>): Promise<boolean> {
     this.error.set(null);
     this.busyAction.set(true);
     try {
@@ -678,8 +768,10 @@ export class Pipeline implements OnInit, OnDestroy {
       this.note = '';
       // the backend flips to "busy" immediately; refresh so the action card disappears
       this.liveDetail.set(await this.api.run(this.liveRunId()!));
+      return true;
     } catch (e: any) {
       this.error.set(e?.error?.error ?? String(e?.message ?? e));
+      return false;
     } finally {
       this.busyAction.set(false);
     }
