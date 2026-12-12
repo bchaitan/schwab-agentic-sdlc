@@ -12,6 +12,8 @@ It is demonstrated on a URL shortener service (Spring Boot) across three scenari
 | **Brownfield** | "Add custom aliases and expiry, fix bug #42…" (existing legacy code) | codebase reasoning (repo map, root cause of #42), a test failure fed back to the coding agent, rollback, re-approval, fix |
 | **Ambiguous** | "Make the URL shortener more reliable." | blocking clarification, recorded assumptions, mid-flight requirement change, dynamic re-planning of only the affected stages |
 
+**New here? Open [docs/USER_GUIDE.html](docs/USER_GUIDE.html) in a browser** for step-by-step setup and usage.
+
 Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), then [docs/ENGINEERING_SUMMARY.md](docs/ENGINEERING_SUMMARY.md).
 Sample outputs from each scenario are in [examples/](examples/).
 
@@ -101,7 +103,7 @@ src/main/java/dev/agentic/sdlc/
 src/test/java/ orchestrator unit tests (fake agents) for graph, gates, policy and the control plane
 scenarios/     greenfield | brownfield (seed = legacy code with bug #42) | ambiguous (seed = v1)
                each with scenario.yaml and fixtures/ (reference replay outputs)
-docs/          ARCHITECTURE.md, ENGINEERING_SUMMARY.md, SCENARIOS.md
+docs/          ARCHITECTURE.md, ENGINEERING_SUMMARY.md, SCENARIOS.md, USER_GUIDE.html
 examples/      reports and artifacts from the three scenario runs
 ```
 

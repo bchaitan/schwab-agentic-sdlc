@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic SDLC Orchestrator: User Guide</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --soft: #f6f8fa;
+    --accent: #0b5cad; --accent-soft: #e8f1fb; --ok: #1a7f37; --ok-soft: #e6f4ea;
+    --warn: #9a6700; --warn-soft: #fff8e1; --bad: #cf222e; --bad-soft: #ffebe9;
+    --code-bg: #0f172a; --code-fg: #e2e8f0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --line: #30363d; --soft: #161b22;
+      --accent: #58a6ff; --accent-soft: #11243d; --ok: #3fb950; --ok-soft: #12261a;
+      --warn: #d29922; --warn-soft: #2b2111; --bad: #f85149; --bad-soft: #2d1215;
+      --code-bg: #010409; --code-fg: #e6edf3;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         color: var(--fg); background: var(--bg); }
+  .layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 100vh; }
+  nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 24px 18px; border-right: 1px solid var(--line);
+        background: var(--soft); font-size: 14px; }
+  nav .brand { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+  nav .sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+  nav ol { list-style: none; padding: 0; margin: 0; counter-reset: s; }
+  nav li { margin: 2px 0; }
+  nav a { color: var(--fg); text-decoration: none; display: block; padding: 4px 8px; border-radius: 6px; }
+  nav a:hover { background: var(--accent-soft); color: var(--accent); }
+  nav ol ol { padding-left: 12px; font-size: 13px; }
+  nav ol ol a { color: var(--muted); }
+  main { padding: 40px 56px 96px; max-width: 980px; }
+  h1 { font-size: 34px; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 25px; margin: 56px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 19px; margin: 32px 0 8px; }
+  h4 { font-size: 16px; margin: 22px 0 6px; }
+  p, li { max-width: 78ch; }
+  a { color: var(--accent); }
+  .lede { font-size: 18px; color: var(--muted); margin-bottom: 24px; }
+  code { font: 13.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--soft);
+         border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+  pre { position: relative; background: var(--code-bg); color: var(--code-fg); border-radius: 8px; padding: 14px 16px;
+        overflow-x: auto; font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 12px 0 18px; }
+  pre code { background: none; border: 0; padding: 0; color: inherit; font: inherit; }
+  pre .c { color: #8b949e; }
+  pre.out { background: var(--soft); color: var(--fg); border: 1px solid var(--line); }
+  .copy { position: absolute; top: 8px; right: 8px; font: 12px/1 inherit; font-family: inherit; padding: 5px 9px;
+          border-radius: 5px; border: 1px solid #475569; background: #1e293b; color: #e2e8f0; cursor: pointer; opacity: .85; }
+  .copy:hover { opacity: 1; }
+  pre.out .copy { display: none; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 20px; font-size: 14.5px; }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; }
+  .note, .tip, .warn, .bad { border-left: 4px solid; border-radius: 6px; padding: 10px 14px; margin: 14px 0; }
+  .note { border-color: var(--accent); background: var(--accent-soft); }
+  .tip { border-color: var(--ok); background: var(--ok-soft); }
+  .warn { border-color: var(--warn); background: var(--warn-soft); }
+  .bad { border-color: var(--bad); background: var(--bad-soft); }
+  .note b:first-child, .tip b:first-child, .warn b:first-child, .bad b:first-child { display: block; margin-bottom: 2px; }
+  .steps { counter-reset: step; list-style: none; padding-left: 0; }
+  .steps > li { counter-increment: step; position: relative; padding-left: 44px; margin: 18px 0; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 30px; height: 30px;
+          border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; display: flex;
+          align-items: center; justify-content: center; font-size: 14px; }
+  .tabs { margin: 12px 0 20px; }
+  .tabs input { display: none; }
+  .tabs label { display: inline-block; padding: 6px 14px; border: 1px solid var(--line); border-bottom: 0;
+          border-radius: 6px 6px 0 0; cursor: pointer; font-size: 14px; background: var(--soft); margin-right: 2px; }
+  .tabs .panel { display: none; border: 1px solid var(--line); border-radius: 0 6px 6px 6px; padding: 4px 16px 8px; }
+  #os-mac:checked ~ label[for=os-mac], #os-win:checked ~ label[for=os-win], #os-lin:checked ~ label[for=os-lin]
+        { background: var(--bg); color: var(--accent); font-weight: 600; }
+  #os-mac:checked ~ .p-mac, #os-win:checked ~ .p-win, #os-lin:checked ~ .p-lin { display: block; }
+  .diagram { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px;
+          font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; overflow-x: auto; }
+  .pill { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+          border: 1px solid var(--line); background: var(--soft); }
+  .pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+  .card h4 { margin-top: 4px; }
+  footer { margin-top: 64px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    main { padding: 24px 20px 64px; }
+    .grid2 { grid-template-columns: 1fr; }
+  }
+  @media print { nav, .copy { display: none; } .layout { display: block; } main { max-width: none; padding: 0; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="brand">Agentic SDLC Orchestrator</div>
+  <div class="sub">User guide · version 1.0</div>
+  <ol>
+    <li><a href="#overview">1. What this is</a></li>
+    <li><a href="#install">2. Install the software</a></li>
+    <li><a href="#get">3. Get the code</a></li>
+    <li><a href="#build">4. Build and verify</a></li>
+    <li><a href="#demo">5. Run the full demo</a></li>
+    <li><a href="#walk">6. Step-by-step walkthroughs</a>
+      <ol>
+        <li><a href="#walk-green">6.1 Greenfield</a></li>
+        <li><a href="#walk-brown">6.2 Brownfield</a></li>
+        <li><a href="#walk-amb">6.3 Ambiguous</a></li>
+      </ol></li>
+    <li><a href="#review">7. Review the results</a></li>
+    <li><a href="#service">8. Run the generated service</a></li>
+    <li><a href="#live">9. Live mode with Claude</a></li>
+    <li><a href="#own">10. Use your own requirement</a></li>
+    <li><a href="#control">11. Control a run</a></li>
+    <li><a href="#concepts">12. How it works</a></li>
+    <li><a href="#cli">13. Command reference</a></li>
+    <li><a href="#config">14. Configuration and guardrails</a></li>
+    <li><a href="#trouble">15. Troubleshooting</a></li>
+    <li><a href="#cleanup">16. Reset and clean up</a></li>
+    <li><a href="#layout">17. Project layout and docs</a></li>
+  </ol>
+</nav>
+
+<main>
+<h1>Agentic SDLC Orchestrator: User Guide</h1>
+<p class="lede">How to install, run and use the prototype that turns a software requirement into a reviewable
+engineering outcome: code, tests, documentation, a release report and an audit trail.</p>
+
+<div class="note"><b>Fastest path (about 5 minutes)</b>
+Install Java 17 or newer and git (<a href="#install">section 2</a>), open a terminal in the project folder,
+and run <code>./demo.sh</code>. No API key is needed for the demo.</div>
+
+<!-- ================================================================== -->
+<h2 id="overview">1. What this is</h2>
+<p>The orchestrator runs a team of specialist AI agents (requirements, impact analysis, design, planning,
+implementation, testing, security review, documentation and release review) through a <b>governed dependency
+graph</b>. Each stage has entry and exit gates, bounded retries and an audit record. High-impact steps pause for
+<b>human approval</b>. Failures roll the code back to a known-good checkpoint.</p>
+<p>It is demonstrated on a <b>URL shortener</b> service (Java 17, Spring Boot 3) in three scenarios:</p>
+<table>
+  <tr><th>Scenario</th><th>Starting point</th><th>Request</th><th>What it shows</th></tr>
+  <tr><td><b>greenfield</b></td><td>Empty repository</td><td>"Build a URL shortener service…"</td>
+      <td>Decomposition into 6 tasks, parallel stages, approvals, 26 generated tests passing</td></tr>
+  <tr><td><b>brownfield</b></td><td>Existing legacy service with a bug</td><td>"Add custom aliases and expiry, fix bug #42"</td>
+      <td>Codebase reasoning, a failing test fed back to the coding agent, rollback, fix, 32 tests passing</td></tr>
+  <tr><td><b>ambiguous</b></td><td>Existing service</td><td>"Make the URL shortener more reliable."</td>
+      <td>Clarifying questions, recorded assumptions, mid-run requirement change and re-planning, 33 tests passing</td></tr>
+</table>
+
+<h3>Two ways to run</h3>
+<div class="grid2">
+  <div class="card"><h4>Replay mode <span class="pill ok">default without a key</span></h4>
+    Agents return curated reference outputs stored in <code>scenarios/*/fixtures</code>. Everything else (gates,
+    approvals, git checkpoints, real Maven builds and tests, policy scans, audit) runs for real. Deterministic,
+    free and fast (seconds per scenario).</div>
+  <div class="card"><h4>Live mode <span class="pill warn">needs an API key</span></h4>
+    Agents call Claude (Opus 5.5, falling back to Sonnet 5.5). Results vary between runs; a run takes tens of
+    minutes and uses API credits. See <a href="#live">section 9</a>.</div>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="install">2. Install the software</h2>
+<table>
+  <tr><th>Software</th><th>Version</th><th>Needed for</th></tr>
+  <tr><td>Java JDK</td><td><b>17 or newer</b> (21 recommended)</td><td>Everything. Java 11 is too old.</td></tr>
+  <tr><td>git</td><td>any recent</td><td>Checkpoints and rollback of generated code</td></tr>
+  <tr><td>Internet access</td><td>first run only</td><td>Downloading Maven and libraries (about 150 MB, cached in <code>~/.m2</code>)</td></tr>
+  <tr><td>Maven</td><td><i>not needed</i></td><td>The included wrapper <code>./mvnw</code> downloads it</td></tr>
+  <tr><td>curl</td><td>optional</td><td>Trying the generated web service (<a href="#service">section 8</a>)</td></tr>
+  <tr><td>Anthropic API key</td><td>optional</td><td>Live mode only</td></tr>
+</table>
+
+<div class="tabs">
+  <input type="radio" name="os" id="os-mac" checked>
+  <input type="radio" name="os" id="os-win">
+  <input type="radio" name="os" id="os-lin">
+  <label for="os-mac">macOS</label><label for="os-win">Windows</label><label for="os-lin">Linux</label>
+
+  <div class="panel p-mac">
+    <ol class="steps">
+      <li><b>Open Terminal</b> (press <code>⌘ Space</code>, type <i>Terminal</i>, press Enter).</li>
+      <li><b>Check what you already have.</b>
+<pre><code>java -version
+git --version</code></pre>
+        If <code>java -version</code> prints version 17 or higher and git prints a version, skip to
+        <a href="#get">section 3</a>.</li>
+      <li><b>Install Homebrew</b> if the <code>brew</code> command is not found (see <a href="https://brew.sh">brew.sh</a>):
+<pre><code>/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"</code></pre>
+        At the end the installer prints two or three "Next steps" commands that add <code>brew</code> to your
+        PATH. Run them, then close and reopen Terminal.</li>
+      <li><b>Install Java 21 (Temurin) and git.</b>
+<pre><code>brew install --cask temurin@21
+brew install git</code></pre>
+        Alternatively, download the macOS <code>.pkg</code> installer from
+        <a href="https://adoptium.net/temurin/releases/?version=21">adoptium.net</a> (pick <i>aarch64</i> for Apple
+        silicon M1–M4, <i>x64</i> for Intel). git also ships with Xcode Command Line Tools:
+        <code>xcode-select --install</code>.</li>
+      <li><b>If an older Java is still picked up</b> (for example Java 11), point <code>JAVA_HOME</code> at the new one:
+<pre><code>/usr/libexec/java_home -V                      <span class="c"># lists installed JDKs</span>
+echo 'export JAVA_HOME=$(/usr/libexec/java_home -v 21)' >> ~/.zshrc
+echo 'export PATH="$JAVA_HOME/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+java -version                                  <span class="c"># should now say 21</span></code></pre></li>
+    </ol>
+  </div>
+
+  <div class="panel p-win">
+    <div class="note"><b>Use WSL or Git Bash</b>
+      The <code>sdlc</code> launcher and <code>demo.sh</code> are bash scripts. On Windows, the simplest route is
+      WSL (Windows Subsystem for Linux): run <code>wsl --install</code> in an administrator PowerShell, reboot, open
+      "Ubuntu" from the Start menu and follow the <b>Linux</b> tab. Git Bash also works.</div>
+    <ol class="steps">
+      <li><b>Install Java 21:</b> <code>winget install EclipseAdoptium.Temurin.21.JDK</code>, or download the
+        <code>.msi</code> from <a href="https://adoptium.net/temurin/releases/?version=21">adoptium.net</a> and tick
+        "Set JAVA_HOME" in the installer.</li>
+      <li><b>Install git:</b> <code>winget install Git.Git</code> (includes Git Bash).</li>
+      <li><b>Verify</b> in a new Git Bash window: <code>java -version</code> and <code>git --version</code>.</li>
+    </ol>
+  </div>
+
+  <div class="panel p-lin">
+    <ol class="steps">
+      <li><b>Debian / Ubuntu:</b>
+<pre><code>sudo apt update
+sudo apt install -y openjdk-21-jdk git curl</code></pre></li>
+      <li><b>Fedora / RHEL:</b>
+<pre><code>sudo dnf install -y java-21-openjdk-devel git curl</code></pre></li>
+      <li><b>Verify:</b> <code>java -version</code> (17 or higher) and <code>git --version</code>. If several JDKs are
+        installed, choose one with <code>sudo update-alternatives --config java</code>.</li>
+    </ol>
+  </div>
+</div>
+
+<!-- ================================================================== -->
+<h2 id="get">3. Get the code</h2>
+<p>The project is already on your Mac at:</p>
+<pre><code>cd ~/learning/learn_AI/schwab-agentic-sdlc</code></pre>
+<p>It is a git repository. Check it with <code>git log --oneline</code>.</p>
+<p>Once it is pushed to a private GitHub repository, anyone with access can clone it instead:</p>
+<pre><code>git clone https://github.com/&lt;owner&gt;/schwab-agentic-sdlc.git
+cd schwab-agentic-sdlc</code></pre>
+<div class="tip"><b>Every command in this guide runs from the project folder.</b>
+The folder that contains <code>pom.xml</code>, <code>sdlc</code> and <code>demo.sh</code>.</div>
+<p>If the scripts were copied without their permissions, make them executable once:</p>
+<pre><code>chmod +x sdlc demo.sh mvnw</code></pre>
+
+<!-- ================================================================== -->
+<h2 id="build">4. Build and verify</h2>
+<ol class="steps">
+  <li><b>Run the orchestrator's test suite</b> (first run downloads Maven and libraries; allow 2–5 minutes):
+<pre><code>./mvnw test</code></pre>
+    Expected ending:
+<pre class="out"><code>[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS</code></pre></li>
+  <li><b>Build the command-line tool</b> (<code>target/sdlc.jar</code>):
+<pre><code>./mvnw -q package -DskipTests</code></pre>
+    <span class="pill">optional</span> The <code>./sdlc</code> launcher builds it automatically on first use.</li>
+  <li><b>Check the CLI works:</b>
+<pre><code>./sdlc --help
+./sdlc graph          <span class="c"># prints the stage graph as a Mermaid diagram</span></code></pre></li>
+</ol>
+<div class="warn"><b>After you change the orchestrator's Java code</b>
+The launcher only builds the jar if it is missing. Rebuild with <code>./mvnw -q package -DskipTests</code>.</div>
+
+<!-- ================================================================== -->
+<h2 id="demo">5. Run the full demo</h2>
+<pre><code>./demo.sh</code></pre>
+<p>This runs all three scenarios in replay mode and plays the human role at every checkpoint (approvals, a
+clarification and a requirement change), so you can watch the whole flow. It takes about 1 minute once
+dependencies are cached. Approvals are recorded under your login name; to use a different name:</p>
+<pre><code>APPROVER="Gayatri" ./demo.sh</code></pre>
+<p>What you will see, in order:</p>
+<ol>
+  <li><b>Greenfield:</b> stages start, <code>design</code> and <code>impact_analysis</code> run in parallel
+    (impact is skipped because the repo is empty), then the run pauses for plan, implementation and release approvals.</li>
+  <li><b>Brownfield:</b> the first implementation contains a bug, the <code>test</code> stage fails with 2 failing
+    tests, the code is rolled back, the coding agent gets the failures as feedback, the second attempt passes.</li>
+  <li><b>Ambiguous:</b> the run stops with a blocking question, continues after the answer, then the requirement
+    is amended and only the affected stages are re-planned.</li>
+  <li>Cross-run metrics and an audit-chain integrity check.</li>
+</ol>
+<p>Expected ending:</p>
+<pre class="out"><code>════ Cross-run reliability metrics ════
+runs: 3 · completed: 3 (100%) · retries: 1 · rollbacks: 1 · feedback loops: 1 · re-plans: 1
+════ Audit chain ════
+audit chain: intact
+
+Reports:
+  runs/greenfield-…/REPORT.md
+  runs/brownfield-…/REPORT.md
+  runs/ambiguous-…/REPORT.md</code></pre>
+<p>Next, read one of the reports (<a href="#review">section 7</a>) or step through a scenario yourself (<a href="#walk">section 6</a>).</p>
+
+<!-- ================================================================== -->
+<h2 id="walk">6. Step-by-step walkthroughs</h2>
+<p>Every run gets an id such as <code>greenfield-mxkzr0z3-2644</code>. The CLI prints it, and prints the exact
+command for the next human step whenever the run pauses. In the commands below, replace <code>&lt;run&gt;</code>
+with your id. A handy shortcut stores the newest id in a variable:</p>
+<pre><code>RUN=$(ls -td runs/greenfield-* | head -1 | xargs basename); echo $RUN</code></pre>
+
+<h3 id="walk-green">6.1 Greenfield: build a new service</h3>
+<ol class="steps">
+  <li><b>Start the run.</b>
+<pre><code>./sdlc run greenfield --mode fixture</code></pre>
+    It runs requirements and design, then pauses:
+<pre class="out"><code>⏸  plan → AWAITING_APPROVAL  task T1 touches sensitive path pom.xml; …
+Run greenfield-mxkzr0z3-2644 → AWAITING_HUMAN
+  ⏸ plan awaits approval (risk HIGH):
+      sdlc approve greenfield-mxkzr0z3-2644 plan --by &lt;name&gt; [--note ...]
+      sdlc reject  greenfield-mxkzr0z3-2644 plan --by &lt;name&gt; --note "&lt;feedback for the agent&gt;"</code></pre></li>
+  <li><b>Review the plan before approving.</b> Open <code>runs/&lt;run&gt;/REPORT.md</code> (the plan section lists
+    tasks T1–T6, their files, dependencies and risk) or <code>runs/&lt;run&gt;/artifacts/plan.json</code>.</li>
+  <li><b>Approve the plan.</b> The run resumes automatically.
+<pre><code>./sdlc approve &lt;run&gt; plan --by "Gayatri" --note "plan reviewed"</code></pre></li>
+  <li><b>Review and approve the implementation.</b> The code is in <code>runs/&lt;run&gt;/workspace</code>; see what changed with
+<pre><code>git -C runs/&lt;run&gt;/workspace log --stat
+./sdlc approve &lt;run&gt; implement --by "Gayatri"</code></pre>
+    Tests, security review and docs now run in parallel.</li>
+  <li><b>Sign off the release.</b> Release always needs a human.
+<pre><code>./sdlc approve &lt;run&gt; release_review --by "Gayatri" --note "v1.0.0"</code></pre>
+    The run ends <span class="pill ok">COMPLETED</span> and the workspace is tagged <code>release/&lt;run&gt;</code>.</li>
+</ol>
+<div class="tip"><b>Prefer to answer in the terminal?</b>
+Add <code>-i</code>: <code>./sdlc run greenfield --mode fixture -i</code> prompts you at each checkpoint.
+Or let low-risk steps through automatically: <code>--auto-approve medium</code> (release still asks).</div>
+
+<h3 id="walk-brown">6.2 Brownfield: change existing code and fix a bug</h3>
+<ol class="steps">
+  <li><b>Start the run</b>: <code>./sdlc run brownfield --mode fixture</code>. The seed is a legacy service with
+    bug #42 (see <code>scenarios/brownfield/seed/BUGS.md</code>). <code>impact_analysis</code> maps the code and
+    finds the root cause.</li>
+  <li><b>Approve the plan</b> (HIGH risk because it changes <code>schema.sql</code>):
+    <code>./sdlc approve &lt;run&gt; plan --by "Gayatri"</code></li>
+  <li><b>Approve the first implementation</b>: <code>./sdlc approve &lt;run&gt; implement --by "Gayatri"</code>.
+    Watch what happens next:
+<pre class="out"><code>↺  test → FEEDBACK  2 test(s) failed; dev.agentic.shortener.LinkServiceTest#expiredLinksAreNotFollowedOrCounted: …
+↺  feedback: test → implement (attempt 2/3)
+▶  implement started
+⏸  implement → AWAITING_APPROVAL  production/test code changed; sensitive path changed: src/main/resources/schema.sql</code></pre>
+    The workspace was rolled back to the checkpoint before implementation, and the coding agent received the failing
+    test names and messages.</li>
+  <li><b>Re-approve the corrected implementation</b> (the old approval was voided because the code changed):
+    <code>./sdlc approve &lt;run&gt; implement --by "Gayatri" --note "re-review after fix"</code></li>
+  <li><b>Sign off the release</b>: <code>./sdlc approve &lt;run&gt; release_review --by "Gayatri"</code></li>
+  <li><b>Inspect the recovery</b>: <code>./sdlc metrics &lt;run&gt;</code> shows 1 feedback loop, 1 rollback and the
+    MTTR (time from failure to recovery).</li>
+</ol>
+
+<h3 id="walk-amb">6.3 Ambiguous: clarify, assume, re-plan</h3>
+<ol class="steps">
+  <li><b>Start the run</b>: <code>./sdlc run ambiguous --mode fixture</code>. It stops early:
+<pre class="out"><code>⏸  requirements → AWAITING_INPUT  AMB-1: Which reliability outcome matters most: (a) redirect availability …
+      sdlc clarify ambiguous-mxkzrq4t-7aa7 &lt;AMB-ID&gt;="&lt;answer&gt;" ...</code></pre></li>
+  <li><b>Answer the question.</b> The run resumes.
+<pre><code>./sdlc clarify &lt;run&gt; AMB-1="Redirects must keep working when analytics or the database have problems (target 99.95%)."</code></pre></li>
+  <li><b>Overrule an assumption at the plan checkpoint.</b> The agents assumed lost click events are acceptable.
+    Change the requirement:
+<pre><code>./sdlc amend &lt;run&gt; --append "Click events must not be silently lost: buffer and retry failed writes; count and expose drops."</code></pre>
+    Only the stages whose inputs changed are marked STALE and re-run (requirements, impact analysis, design, plan).</li>
+  <li><b>Approve</b> plan, implement and release_review as before.</li>
+  <li><b>See why each decision was made</b>: <code>./sdlc lineage &lt;run&gt;</code></li>
+</ol>
+
+<!-- ================================================================== -->
+<h2 id="review">7. Review the results</h2>
+<p>Each run writes everything to <code>runs/&lt;run&gt;/</code>:</p>
+<table>
+  <tr><th>Path</th><th>What it contains</th><th>How to look at it</th></tr>
+  <tr><td><code>REPORT.md</code></td><td>The engineering summary for this run: requirements, assumptions, task breakdown,
+    design decisions, diff summary, test and security results, approvals, decision lineage, timeline, metrics</td>
+    <td>Open in VS Code (<code>⌘⇧V</code> for preview) or any Markdown viewer</td></tr>
+  <tr><td><code>workspace/</code></td><td>The generated project, a git repo with one commit per stage and a release tag</td>
+    <td><code>git -C runs/&lt;run&gt;/workspace log --stat</code><br><code>git -C runs/&lt;run&gt;/workspace show</code></td></tr>
+  <tr><td><code>artifacts/*.json</code></td><td>Each stage's typed output (requirement spec, design, plan, change set, test report…)</td>
+    <td>Any JSON viewer, or <code>python3 -m json.tool</code></td></tr>
+  <tr><td><code>runs/sdlc.db</code></td><td>SQLite store shared by all runs: state, artifacts, decisions, approvals,
+    audit events, LLM calls</td><td>Use the CLI commands below</td></tr>
+</table>
+<p>Review commands:</p>
+<pre><code>./sdlc status                    <span class="c"># all runs</span>
+./sdlc status &lt;run&gt;              <span class="c"># stage table and the next human step</span>
+./sdlc report &lt;run&gt;              <span class="c"># regenerate REPORT.md</span>
+./sdlc lineage &lt;run&gt;             <span class="c"># decisions → artifacts → stages → requirement</span>
+./sdlc audit &lt;run&gt;               <span class="c"># full event trail</span>
+./sdlc audit --verify-only       <span class="c"># check the hash chain has not been tampered with</span>
+./sdlc metrics &lt;run&gt;             <span class="c"># success rate, retries, rollbacks, MTTR, latency, tokens</span>
+./sdlc metrics                   <span class="c"># aggregated across all runs</span></code></pre>
+<p>Example <code>status</code> output:</p>
+<pre class="out"><code>brownfield-mxkzravd-23a2  COMPLETED
+  STAGE            STATUS             ATTEMPTS RISK   ARTIFACT
+  design           SUCCEEDED          1        LOW    00d90245b98c
+  implement        SUCCEEDED          2        HIGH   fe4a9ac3d423
+  plan             SUCCEEDED          1        HIGH   8d365f6e7ef3
+  test             SUCCEEDED          1        LOW    0e92356637c6
+  …</code></pre>
+<p>Sample reports from each scenario (and the two recorded live runs) are already in <code>examples/</code> if you
+want to read results without running anything.</p>
+
+<!-- ================================================================== -->
+<h2 id="service">8. Run the generated service</h2>
+<p>The generated URL shortener is a normal Spring Boot application. From the project folder:</p>
+<ol class="steps">
+  <li><b>Start it</b> (replace <code>&lt;run&gt;</code>; leave this terminal open):
+<pre><code>./mvnw -q -f runs/&lt;run&gt;/workspace/pom.xml spring-boot:run</code></pre>
+    It listens on <code>http://localhost:8080</code>.</li>
+  <li><b>In a second terminal, try it:</b>
+<pre><code><span class="c"># health</span>
+curl -s localhost:8080/healthz
+
+<span class="c"># create a short link</span>
+curl -s -X POST localhost:8080/api/v1/links \
+     -H 'Content-Type: application/json' \
+     -d '{"url":"https://www.wikipedia.org/"}'
+
+<span class="c"># follow it (replace CODE with the "code" from the previous response)</span>
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" localhost:8080/CODE
+
+<span class="c"># click statistics</span>
+curl -s localhost:8080/api/v1/links/CODE/stats
+
+<span class="c"># a blocked request: private and loopback addresses are rejected (SSRF protection)</span>
+curl -s -X POST localhost:8080/api/v1/links -H 'Content-Type: application/json' \
+     -d '{"url":"http://127.0.0.1/admin"}'</code></pre>
+    Sample responses:
+<pre class="out"><code>{"status":"UP"}
+{"code":"n0YgEcr","shortUrl":"http://localhost:8080/n0YgEcr","targetUrl":"https://www.wikipedia.org/",…}
+307 https://www.wikipedia.org/
+{"code":"n0YgEcr","totalClicks":1,"clicksByDay":{"2026-12-12":1},"topReferrers":[]}
+{"type":"about:blank","title":"Invalid URL","status":400,"detail":"private, loopback and IP-literal v6 hosts are not allowed",…}</code></pre></li>
+  <li><b>Stop it</b> with <code>Ctrl+C</code>. The full API is documented in <code>runs/&lt;run&gt;/workspace/docs/API.md</code>.</li>
+</ol>
+<div class="note"><b>Endpoints by scenario</b>
+Greenfield: create, redirect, stats, delete, <code>/healthz</code>, <code>/readyz</code>. Brownfield adds custom
+aliases (<code>"customAlias"</code> field, 409 if taken) and expiry (<code>"expiresAt"</code>, 410 once expired).
+Ambiguous adds <code>/api/v1/ops/reliability</code> (buffered and dropped click counts).</div>
+
+<!-- ================================================================== -->
+<h2 id="live">9. Live mode with Claude</h2>
+<ol class="steps">
+  <li><b>Get an API key</b> from the <a href="https://platform.claude.com/">Claude Console</a> (Settings → API keys).
+    API usage is billed to that account.</li>
+  <li><b>Set it for the current terminal only.</b> Never put it in a file inside this repository.
+<pre><code>export ANTHROPIC_API_KEY='sk-ant-…'</code></pre></li>
+  <li><b>Run a scenario live.</b> <code>--auto-approve medium</code> lets LOW and MEDIUM risk steps through and asks
+    you for anything HIGH risk and for the release.
+<pre><code>./sdlc run greenfield --mode claude --auto-approve medium</code></pre></li>
+  <li><b>Answer questions and approvals</b> exactly as in <a href="#walk">section 6</a>. Live agents often ask
+    clarifying questions the replay does not.</li>
+</ol>
+<table>
+  <tr><th><code>--mode</code></th><th>Agents use</th></tr>
+  <tr><td><code>fixture</code></td><td>Reference replay only (no key, deterministic)</td></tr>
+  <tr><td><code>claude</code></td><td>Claude Opus 5.5, falling back to Claude Sonnet 5.5 if a call fails or is declined</td></tr>
+  <tr><td><code>hybrid</code></td><td>Claude Opus 5.5, falling back to the reference replay</td></tr>
+  <tr><td><code>auto</code> (default)</td><td><code>claude</code> if <code>ANTHROPIC_API_KEY</code> is set, otherwise <code>fixture</code></td></tr>
+</table>
+<div class="warn"><b>What to expect from a live run</b>
+<ul>
+  <li><b>Time:</b> each AI stage takes 1–3 minutes; implementation makes one call per task, so a full run takes
+    30–60 minutes.</li>
+  <li><b>Cost:</b> the recorded greenfield live run used about 400K input and 380K output tokens. A per-run budget of
+    200 model calls is enforced.</li>
+  <li><b>Variability:</b> output differs between runs. The gates are what keep it safe: a live run may legitimately
+    stop for a human (policy violation, failing tests, model refusal). See <code>docs/SCENARIOS.md</code> and
+    <code>examples/greenfield-live/</code> for what happened in the recorded live run.</li>
+</ul></div>
+
+<!-- ================================================================== -->
+<h2 id="own">10. Use your own requirement</h2>
+<h3>Quick: override the requirement text</h3>
+<pre><code>./sdlc run greenfield --mode claude --requirement "Build a REST service that …"</code></pre>
+<p>This reuses the greenfield scenario's empty starting repository. In replay mode the agents would still return
+the URL-shortener fixtures, so custom requirements need live mode.</p>
+
+<h3>Full: create a new scenario</h3>
+<ol class="steps">
+  <li>Create a folder <code>scenarios/my-feature/</code>.</li>
+  <li>Add <code>scenarios/my-feature/scenario.yaml</code>:
+<pre><code>name: my-feature
+type: BROWNFIELD                  <span class="c"># or GREENFIELD (informational)</span>
+description: Add CSV export to the reporting service
+requirement: |
+  Users need to export the monthly report as CSV. …
+seed: seed                        <span class="c"># folder with existing code to start from; omit for an empty repo</span>
+fixtures: fixtures                <span class="c"># optional: recorded outputs for replay mode</span></code></pre></li>
+  <li>For brownfield work, copy the existing Maven project into <code>scenarios/my-feature/seed/</code>.
+    It must build with Maven and its tests should pass before you start.</li>
+  <li>Run it: <code>./sdlc run my-feature --mode claude</code>.</li>
+</ol>
+<div class="note"><b>Stack assumptions</b>
+The agents target Java 17, Spring Boot 3, Maven and JUnit 5; the test stage runs <code>mvn test</code> on the
+workspace; repository analysis understands Java. Other stacks need changes (see <code>docs/ENGINEERING_SUMMARY.md</code>).</div>
+
+<!-- ================================================================== -->
+<h2 id="control">11. Control a run</h2>
+<table>
+  <tr><th>You want to…</th><th>Command</th><th>What happens</th></tr>
+  <tr><td>Approve a paused stage</td><td><code>./sdlc approve &lt;run&gt; &lt;stage&gt; --by NAME [--note …]</code></td>
+      <td>Recorded with your name; run resumes</td></tr>
+  <tr><td>Send work back with feedback</td><td><code>./sdlc reject &lt;run&gt; &lt;stage&gt; --by NAME --note "use SecureRandom"</code></td>
+      <td>Stage rolls back and re-runs with your note as feedback</td></tr>
+  <tr><td>Answer a blocking question</td><td><code>./sdlc clarify &lt;run&gt; AMB-1="…" AMB-2="…"</code></td>
+      <td>Requirements re-derived with your answers</td></tr>
+  <tr><td>Change the requirement mid-run</td><td><code>./sdlc amend &lt;run&gt; --append "…"</code> or <code>--requirement "…"</code></td>
+      <td>Only affected stages re-plan; their approvals are voided</td></tr>
+  <tr><td>Stop safely</td><td><code>./sdlc stop &lt;run&gt; --reason "…"</code></td>
+      <td>Running stages halt at the next safe point and roll back</td></tr>
+  <tr><td>Continue later</td><td><code>./sdlc resume &lt;run&gt;</code></td><td>Picks up from saved state</td></tr>
+  <tr><td>Retry a FAILED stage after fixing the cause</td><td><code>./sdlc retry &lt;run&gt; &lt;stage&gt; --by NAME [--note …]</code></td>
+      <td>Fresh retry budget; the note reaches the agent</td></tr>
+</table>
+<p>Add <code>--no-resume</code> to <code>approve</code>, <code>reject</code>, <code>clarify</code> or <code>amend</code> to record the
+decision without continuing the run yet.</p>
+
+<!-- ================================================================== -->
+<h2 id="concepts">12. How it works</h2>
+<h3>The stage graph</h3>
+<div class="diagram">requirements ─┬─ impact_analysis ─┐
+              └─ design ──────────┴─ plan ─[approval]─ implement ─[approval]─┬─ test ───────────┐
+                                                          ▲                  ├─ security_review ┼─ release_review ─[approval]─ tag
+                                                          └──── feedback ────┤                  │
+                                                                             └─ docs ───────────┘</div>
+<table>
+  <tr><th>Stage</th><th>Agent</th><th>Output</th><th>Attempts</th><th>Approval</th></tr>
+  <tr><td>requirements</td><td>Claude</td><td>Functional and non-functional requirements, acceptance criteria, ambiguities, assumptions</td><td>2</td><td>none</td></tr>
+  <tr><td>impact_analysis</td><td>Repo map + Claude</td><td>Impacted modules, APIs, risks (skipped for empty repos)</td><td>2</td><td>none</td></tr>
+  <tr><td>design</td><td>Claude</td><td>Components, endpoints, data model, decisions</td><td>2</td><td>none</td></tr>
+  <tr><td>plan</td><td>Claude</td><td>Task graph T1…Tn with files, dependencies, risk</td><td>2</td><td>if risk MEDIUM or higher</td></tr>
+  <tr><td>implement</td><td>Claude, one call per task</td><td>Code and tests, committed to the workspace</td><td>3</td><td>if risk HIGH</td></tr>
+  <tr><td>test</td><td>Deterministic (Maven)</td><td>Test report; failures feed back to implement</td><td>1</td><td>none</td></tr>
+  <tr><td>security_review</td><td>Deterministic (policy engine)</td><td>Findings; HIGH findings feed back to implement</td><td>1</td><td>none</td></tr>
+  <tr><td>docs</td><td>Claude</td><td>README, CHANGELOG, docs/</td><td>2</td><td>none</td></tr>
+  <tr><td>release_review</td><td>Deterministic checklist</td><td>Release readiness</td><td>1</td><td>always</td></tr>
+</table>
+
+<h3>Key mechanisms</h3>
+<table>
+  <tr><th>Mechanism</th><th>What it does</th></tr>
+  <tr><td>Gates</td><td>Each stage's output is checked before it counts (schema, acyclic plan, path sandbox, tests, policy). Results: PASS, FAIL or NEEDS_INPUT.</td></tr>
+  <tr><td>Risk and approvals</td><td>Risk is scored from task self-assessment, sensitive paths (security, schema, pom.xml, config) and change size. Approval policy per stage decides when a human must sign off.</td></tr>
+  <tr><td>Checkpoints and rollback</td><td>Every code-changing stage commits to the workspace git repo. A failed attempt resets to the last good commit.</td></tr>
+  <tr><td>Bounded retries and feedback</td><td>Failures retry within a budget with the failure reasons as feedback. Test or security failures loop back to implement.</td></tr>
+  <tr><td>Fallback</td><td>If the primary model errors or declines, the next provider in the chain is tried; both calls are logged.</td></tr>
+  <tr><td>Re-planning</td><td>Each artifact is content-hashed. When an upstream artifact changes (clarification, amendment), only dependent stages are invalidated.</td></tr>
+  <tr><td>Safe-stop and budgets</td><td>Operator stop, a 60-minute run budget and a 200-call model budget halt the run at a safe point.</td></tr>
+  <tr><td>Audit</td><td>Every event is appended to a hash chain; <code>audit --verify-only</code> detects tampering.</td></tr>
+</table>
+
+<h3>Stage statuses</h3>
+<p><span class="pill">PENDING</span> <span class="pill">RUNNING</span> <span class="pill warn">RETRYING</span>
+<span class="pill warn">AWAITING_INPUT</span> <span class="pill warn">AWAITING_APPROVAL</span>
+<span class="pill ok">SUCCEEDED</span> <span class="pill">SKIPPED</span> <span class="pill warn">STALE</span>
+<span class="pill bad">FAILED</span> <span class="pill bad">HALTED</span></p>
+<p>Run statuses: RUNNING, AWAITING_HUMAN, COMPLETED, FAILED, HALTED.</p>
+
+<!-- ================================================================== -->
+<h2 id="cli">13. Command reference</h2>
+<p>Run <code>./sdlc &lt;command&gt; --help</code> for the full options of any command.</p>
+<table>
+  <tr><th>Command</th><th>Arguments and options</th><th>Purpose</th></tr>
+  <tr><td><code>run</code></td><td><code>&lt;scenario&gt;</code> · <code>--mode fixture|claude|hybrid|auto</code> ·
+    <code>--auto-approve none|low|medium|high|all</code> · <code>-i</code> · <code>--requirement "…"</code></td><td>Start a new run</td></tr>
+  <tr><td><code>resume</code></td><td><code>&lt;run&gt;</code> · <code>-i</code></td><td>Continue a paused, halted or amended run</td></tr>
+  <tr><td><code>status</code></td><td><code>[run]</code></td><td>List runs, or one run's stage table and next steps</td></tr>
+  <tr><td><code>approve</code></td><td><code>&lt;run&gt; &lt;stage&gt; --by NAME</code> · <code>--note</code> · <code>--no-resume</code></td><td>Approve a paused stage</td></tr>
+  <tr><td><code>reject</code></td><td><code>&lt;run&gt; &lt;stage&gt; --by NAME --note "…"</code> · <code>--no-resume</code></td><td>Reject with feedback for the agent</td></tr>
+  <tr><td><code>clarify</code></td><td><code>&lt;run&gt; AMB-1="…" [AMB-2="…" …]</code> · <code>--no-resume</code></td><td>Answer blocking ambiguities</td></tr>
+  <tr><td><code>amend</code></td><td><code>&lt;run&gt; --append "…"</code> or <code>--requirement "…"</code> · <code>--no-resume</code></td><td>Change the requirement; re-plan affected stages</td></tr>
+  <tr><td><code>stop</code></td><td><code>&lt;run&gt;</code> · <code>--reason "…"</code></td><td>Safe-stop with rollback</td></tr>
+  <tr><td><code>retry</code></td><td><code>&lt;run&gt; &lt;stage&gt; --by NAME</code> · <code>--note</code></td><td>New retry budget for a FAILED stage</td></tr>
+  <tr><td><code>report</code></td><td><code>&lt;run&gt;</code></td><td>Regenerate REPORT.md</td></tr>
+  <tr><td><code>audit</code></td><td><code>[run]</code> · <code>--verify-only</code></td><td>Print the audit trail and verify the hash chain</td></tr>
+  <tr><td><code>lineage</code></td><td><code>&lt;run&gt;</code></td><td>Decision lineage</td></tr>
+  <tr><td><code>metrics</code></td><td><code>[run]</code></td><td>Reliability metrics for one run or all runs</td></tr>
+  <tr><td><code>graph</code></td><td></td><td>Print the stage graph (Mermaid)</td></tr>
+</table>
+<p>Global option: <code>--home DIR</code> (or the <code>SDLC_HOME</code> environment variable) sets the folder that
+contains <code>scenarios/</code> and <code>runs/</code>. The <code>./sdlc</code> launcher sets it to the project folder.</p>
+<p><b>Stage names</b> used by <code>approve</code>, <code>reject</code> and <code>retry</code>: requirements,
+impact_analysis, design, plan, implement, test, security_review, docs, release_review.</p>
+
+<!-- ================================================================== -->
+<h2 id="config">14. Configuration and guardrails</h2>
+<table>
+  <tr><th>Setting</th><th>Default</th><th>Where</th></tr>
+  <tr><td><code>ANTHROPIC_API_KEY</code></td><td>unset (replay mode)</td><td>Environment variable</td></tr>
+  <tr><td><code>SDLC_HOME</code></td><td>project folder</td><td>Environment variable</td></tr>
+  <tr><td>Max changed lines per implementation (blocking)</td><td>4000</td><td rowspan="6"><code>engine/OrchestratorConfig.java</code><br>(rebuild after changing)</td></tr>
+  <tr><td>Changed lines that make a change HIGH risk</td><td>400</td></tr>
+  <tr><td>Model calls per run</td><td>200</td></tr>
+  <tr><td>Run wall-clock budget</td><td>60 min</td></tr>
+  <tr><td>Test stage timeout</td><td>15 min</td></tr>
+  <tr><td>Parallel stages</td><td>4</td></tr>
+  <tr><td>Dependency allowlist, protected paths, security rules</td><td>see file</td><td><code>policy/PolicyEngine.java</code></td></tr>
+  <tr><td>Sensitive paths for risk scoring</td><td>security, auth, migration, schema.sql, pom.xml, config/</td><td><code>policy/RiskAssessor.java</code></td></tr>
+  <tr><td>Stages, dependencies, attempts, approval policy</td><td>see <a href="#concepts">section 12</a></td><td><code>graph/PipelineGraph.java</code></td></tr>
+</table>
+<p>Security rules flag hard-coded secrets and API keys, private keys, command execution, SQL string concatenation,
+unsafe deserialization, trust-all TLS (HIGH); weak randomness and permissive CORS (MEDIUM); stack traces in
+responses (LOW). Protected paths that agents may not modify: <code>.github/</code>, <code>.mvn/</code>,
+<code>mvnw</code>, <code>policy/</code>, <code>infra/</code>.</p>
+
+<!-- ================================================================== -->
+<h2 id="trouble">15. Troubleshooting</h2>
+<table>
+  <tr><th>Symptom</th><th>Cause and fix</th></tr>
+  <tr><td><code>UnsupportedClassVersionError</code> or <code>release version 17 not supported</code></td>
+      <td>Java is older than 17. Install Java 21 and set <code>JAVA_HOME</code> (<a href="#install">section 2</a>). Check with <code>java -version</code>.</td></tr>
+  <tr><td><code>JAVA_HOME is not defined correctly</code></td><td>Set it: on macOS <code>export JAVA_HOME=$(/usr/libexec/java_home -v 21)</code>.</td></tr>
+  <tr><td><code>permission denied: ./sdlc</code></td><td><code>chmod +x sdlc demo.sh mvnw</code></td></tr>
+  <tr><td>Maven download fails, or <code>Could not transfer artifact</code></td>
+      <td>First run needs internet access to Maven Central. Behind a corporate proxy, configure it in <code>~/.m2/settings.xml</code>. Retry; downloads are cached.</td></tr>
+  <tr><td>Port 8080 already in use</td><td>Stop the other process, or run with <code>-Dspring-boot.run.arguments=--server.port=8081</code>.</td></tr>
+  <tr><td>An approve, reject or retry command is refused</td><td>The stage is not in the state the command expects. Check what the run is waiting for: <code>./sdlc status &lt;run&gt;</code>. The output lists the exact next command.</td></tr>
+  <tr><td>Run is <span class="pill bad">FAILED</span></td>
+      <td>Read the reasons in <code>./sdlc status &lt;run&gt;</code> and the timeline in REPORT.md. The workspace has already been rolled back. Fix the cause, then <code>./sdlc retry &lt;run&gt; &lt;stage&gt; --by NAME --note "…"</code>.</td></tr>
+  <tr><td>Live mode: "model declined the request (category=…)"</td>
+      <td>The API declined the request; the fallback model is tried automatically. If both decline, the stage stops for a human. Try again later, simplify the requirement, or use replay mode.</td></tr>
+  <tr><td>Live mode: <code>API error 401</code></td><td>The key is missing or invalid. Re-export <code>ANTHROPIC_API_KEY</code> in the same terminal.</td></tr>
+  <tr><td>Changes to orchestrator code have no effect</td><td>Rebuild the jar: <code>./mvnw -q package -DskipTests</code>.</td></tr>
+  <tr><td>Odd characters instead of ✔ ▶ ⏸</td><td>Use a UTF-8 terminal (macOS Terminal and iTerm2 are by default).</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="cleanup">16. Reset and clean up</h2>
+<pre><code>rm -rf runs/            <span class="c"># delete all runs, workspaces and the run database</span>
+rm -rf target/          <span class="c"># delete build output (rebuilt on next use)</span>
+rm -rf data/            <span class="c"># H2 database files created by running a generated service</span></code></pre>
+<p><code>runs/</code>, <code>target/</code> and <code>data/</code> are ignored by git, so cleaning them never affects the
+committed project.</p>
+
+<!-- ================================================================== -->
+<h2 id="layout">17. Project layout and further documentation</h2>
+<pre class="out"><code>sdlc, demo.sh          launcher and end-to-end demo
+pom.xml, mvnw          build (Maven wrapper)
+src/main/java/dev/agentic/sdlc/
+  graph/               stage graph, statuses, approval policy
+  engine/              orchestrator, gates, approvals
+  agents/              AI agents and deterministic agents (test, security, release)
+  llm/                 model gateway, Claude provider, replay provider
+  policy/              security, compliance and change-control rules; risk scoring
+  store/               SQLite state and hash-chained audit log
+  workspace/           git checkpoints, rollback, path sandbox
+  report/              REPORT.md and metrics
+  cli/                 command-line interface
+src/test/java/         20 orchestrator tests
+scenarios/             greenfield, brownfield, ambiguous (requirement, seed code, replay fixtures)
+docs/                  ARCHITECTURE.md, ENGINEERING_SUMMARY.md, SCENARIOS.md, USER_GUIDE.html
+examples/              sample reports from each scenario and the live runs</code></pre>
+<table>
+  <tr><th>Document</th><th>Read it for</th></tr>
+  <tr><td><code>README.md</code></td><td>One-page overview</td></tr>
+  <tr><td><code>docs/ARCHITECTURE.md</code></td><td>Components, data model, control flow, design decisions</td></tr>
+  <tr><td><code>docs/ENGINEERING_SUMMARY.md</code></td><td>Approach, trade-offs, risks, validation, assumptions, limitations</td></tr>
+  <tr><td><code>docs/SCENARIOS.md</code></td><td>What happens in each scenario, with numbers, and the live-run analysis</td></tr>
+</table>
+
+<footer>Agentic SDLC Orchestrator · User guide v1.0 · December 2026</footer>
+</main>
+</div>
+<script>
+  document.querySelectorAll('pre:not(.out)').forEach(function (pre) {
+    var b = document.createElement('button');
+    b.className = 'copy'; b.type = 'button'; b.textContent = 'Copy';
+    b.addEventListener('click', function () {
+      var text = pre.querySelector('code').innerText
+        .split('\n').map(function (l) { return l.replace(/\s+#\s.*$/, ''); }).join('\n').trim();
+      navigator.clipboard.writeText(text).then(function () {
+        b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1200);
+      });
+    });
+    pre.appendChild(b);
+  });
+</script>
+</body>
+</html>
