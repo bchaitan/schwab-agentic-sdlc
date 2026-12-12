@@ -117,7 +117,7 @@ const STATUS_LABEL: Record<string, string> = {
     .node .box { fill: var(--node-bg); stroke: var(--node-stroke); stroke-width: 2; transition: fill .4s, stroke .4s; }
     .node.sel .box { stroke: var(--accent); stroke-width: 3.5; }
     .node .icon { font-size: 22px; }
-    .node .title { font-size: 13.5px; font-weight: 700; fill: var(--fg); }
+    .node .title { font-size: 13px; font-weight: 700; fill: var(--fg); }
     .node .sub { font-size: 11.5px; fill: var(--muted); font-family: ui-monospace, Menlo, monospace; }
     .node .badge { font-size: 11px; font-weight: 600; fill: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
     .st-RUNNING .box, .st-RETRYING .box { animation: pulse 1.1s ease-in-out infinite; }
