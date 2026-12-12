@@ -44,9 +44,9 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
         <div class="card live-form">
           @if (!liveRunId()) {
             <div class="row">
-              <label>Scenario
-                <select [(ngModel)]="form.scenario">
-                  @for (s of scenarios(); track s.name) { <option [value]="s.name">{{ s.name }}</option> }
+              <label>Start from
+                <select [ngModel]="form.scenario" (ngModelChange)="pickScenario($event)">
+                  @for (s of scenarios(); track s.name) { <option [value]="s.name">{{ scenarioLabel(s.name) }}</option> }
                 </select>
               </label>
               <label>Agents use
@@ -63,9 +63,24 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
                   <option value="high">HIGH risk (release still asks)</option>
                 </select>
               </label>
-              <button class="primary" (click)="startLive()" [disabled]="busyAction()">▶ Start run</button>
+              <button class="primary" (click)="startLive()" [disabled]="busyAction() || !canStart()">▶ Start run</button>
             </div>
-            @if (selectedScenario(); as s) { <p class="req"><b>Requirement:</b> {{ s.requirement }}</p> }
+            <label class="reqlabel">Requirement to submit
+              <span class="muted small">Edit it or write your own. This text goes to the Requirements Analyst.</span>
+              <textarea rows="4" [(ngModel)]="form.requirement" placeholder="Describe the feature, change or fix you want…"></textarea>
+            </label>
+            <div class="row small">
+              <button class="link" (click)="form.requirement = selectedScenario()?.requirement ?? ''">Reset to the scenario's requirement</button>
+              <button class="link" (click)="form.requirement = ''">Clear and write my own</button>
+            </div>
+            @if (customized() && form.mode === 'fixture') {
+              <p class="warnmsg">Your own requirement needs <b>Claude</b>. Reference replay can only return the recorded URL-shortener outputs.
+                @if (!api.liveModeAvailable()) { To enable Claude, stop the console, run <code>export ANTHROPIC_API_KEY='…'</code>, then <code>./sdlc serve</code> again. }</p>
+            }
+            @if (customized() && form.mode !== 'fixture') {
+              <p class="muted small">The agents target Java 17 / Spring Boot / Maven. "{{ scenarioLabel(form.scenario) }}" decides the starting code.
+                A live run makes one AI call per stage and per task, so expect 20–60 minutes and some API cost.</p>
+            }
           } @else {
             <div class="row">
               <span>Run <code>{{ liveRunId() }}</code> · <b>{{ liveDetail()?.run?.status }}</b>{{ liveDetail()?.busy ? ' · executing' : '' }}</span>
@@ -76,6 +91,19 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
             </div>
           }
           @if (error()) { <p class="err">{{ error() }}</p> }
+        </div>
+      }
+
+      @if (loaded() && reqText()) {
+        <div class="card reqcard" [class.amended]="reqRev() > 0">
+          <div class="reqhead"><span class="ri">📥</span><b>Requirement submitted</b>
+            @if (reqRev() > 0) { <span class="tagx">amended mid-run</span> }
+            @if (answerList().length) { <span class="tagx h">{{ answerList().length }} clarification(s) answered</span> }</div>
+          <div class="reqbody">{{ reqOriginal() }}</div>
+          @if (reqRev() > 0) { <div class="reqadd"><b>Added by the reviewer:</b> {{ amendment() }}</div> }
+          @if (answerList().length) {
+            <ul class="answers">@for (a of answerList(); track a.id) { <li><b>{{ a.id }}:</b> {{ a.text }}</li> }</ul>
+          }
         </div>
       }
 
@@ -227,6 +255,18 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
     .row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
     .req { margin: 10px 0 0; font-size: 14px; white-space: pre-wrap; }
     .err { color: var(--bad); margin: 8px 0 0; }
+    .reqlabel { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-weight: 600; font-size: 14px; }
+    .reqlabel textarea { width: 100%; font-weight: 400; }
+    .link { background: none; border: 0; color: var(--accent); padding: 4px 0; margin-right: 16px; font-size: 13px; }
+    .warnmsg { background: var(--warn-bg); border-left: 4px solid var(--warn); padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+    .reqcard { margin-top: 12px; border-left: 5px solid var(--accent); }
+    .reqcard.amended { border-left-color: var(--human); }
+    .reqhead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+    .ri { font-size: 20px; }
+    .reqbody { white-space: pre-wrap; font-size: 15.5px; line-height: 1.5; }
+    .reqadd { margin-top: 8px; padding: 8px 12px; background: var(--human-bg); border-radius: 8px; font-size: 14.5px; }
+    .answers { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+    .tagx { background: var(--human-bg); color: var(--human); border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 700; }
     .graph-card { margin-top: 12px; }
     .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
     .speed { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin-left: 6px; }
@@ -299,7 +339,13 @@ export class Pipeline implements OnInit, OnDestroy {
   readonly liveDetail = signal<RunDetail | null>(null);
   readonly busyAction = signal(false);
   readonly error = signal<string | null>(null);
-  form = { scenario: 'brownfield', mode: 'fixture', autoApprove: 'none' };
+  form = { scenario: 'brownfield', mode: 'fixture', autoApprove: 'none', requirement: '' };
+
+  // requirement as submitted, updated as the run progresses (clarifications, amendments)
+  readonly reqText = signal('');
+  readonly reqOriginal = signal('');
+  readonly reqRev = signal(0);
+  readonly reqAnswers = signal<Record<string, string>>({});
   approver = 'Presenter';
   note = '';
   amendText = 'Click events must not be silently lost: buffer failed analytics writes and retry them; if anything must be dropped, count it and expose it.';
@@ -307,6 +353,11 @@ export class Pipeline implements OnInit, OnDestroy {
   private poll: any = null;
   private lastSeq = 0;
 
+  readonly answerList = computed(() => Object.entries(this.reqAnswers()).map(([id, text]) => ({ id, text })));
+  readonly amendment = computed(() => {
+    const cur = this.reqText(), orig = this.reqOriginal();
+    return cur.startsWith(orig) ? cur.slice(orig.length).trim() : cur;
+  });
   readonly selectedMeta = computed(() => (this.selected() ? STAGE_BY_NAME[this.selected()!] : null));
   readonly selectedArtifact = computed(() => {
     const s = this.selected();
@@ -318,6 +369,25 @@ export class Pipeline implements OnInit, OnDestroy {
     const r = this.liveDetail()?.run;
     return !!r && r.scenario === 'ambiguous' && r.mode === 'fixture' && r.requirementRev < 2;
   });
+  customized() {
+    const s = this.selectedScenario();
+    return !!s && this.form.requirement.trim() !== s.requirement.trim();
+  }
+  canStart() {
+    if (!this.form.requirement.trim()) return false;
+    return !(this.customized() && this.form.mode === 'fixture');
+  }
+  pickScenario(name: string) {
+    this.form.scenario = name;
+    this.form.requirement = this.scenarios().find((s) => s.name === name)?.requirement ?? '';
+  }
+  scenarioLabel(name: string) {
+    const m: Record<string, string> = {
+      greenfield: 'Empty repository (greenfield)', brownfield: 'Existing URL shortener code (brownfield)',
+      ambiguous: 'Existing URL shortener code (ambiguous demo)',
+    };
+    return m[name] ?? name;
+  }
   readonly atEnd = computed(() => this.processedCount() >= this.totalCount());
 
   readonly liveAction = computed(() => {
@@ -346,7 +416,7 @@ export class Pipeline implements OnInit, OnDestroy {
   async ngOnInit() {
     await this.api.checkHealth();
     if (this.api.online()) {
-      this.api.scenarios().then((s) => this.scenarios.set(s)).catch(() => {});
+      this.api.scenarios().then((s) => { this.scenarios.set(s); this.pickScenario(this.form.scenario); }).catch(() => {});
     }
     const q = this.route.snapshot.queryParamMap;
     if (q.get('run') && this.api.online()) {
@@ -386,6 +456,7 @@ export class Pipeline implements OnInit, OnDestroy {
     this.events = r.events;
     this.totalCount.set(r.events.length);
     this.bodies.set(r.artifactBodies);
+    this.initRequirement(r.events, r.detail.run.requirement);
     this.loaded.set(true);
     if (autoplay) this.play();
   }
@@ -396,7 +467,15 @@ export class Pipeline implements OnInit, OnDestroy {
     this.resetPlayer();
     this.events = r.events;
     this.totalCount.set(r.events.length);
+    this.initRequirement(r.events, r.detail.run.requirement);
     this.loaded.set(true);
+  }
+
+  private initRequirement(events: RunEvent[], fallback: string) {
+    const created = events.find((e) => e.type === 'RUN_CREATED');
+    const req = created?.payload?.requirement ?? fallback ?? '';
+    this.reqText.set(req);
+    this.reqOriginal.set(req);
   }
 
   toEnd() {
@@ -422,6 +501,10 @@ export class Pipeline implements OnInit, OnDestroy {
     this.current.set(null);
     this.human.set(null);
     this.latestHash.set({});
+    this.reqText.set('');
+    this.reqOriginal.set('');
+    this.reqRev.set(0);
+    this.reqAnswers.set({});
     this.lastSeq = 0;
     this.graph()?.clear();
   }
@@ -484,6 +567,9 @@ export class Pipeline implements OnInit, OnDestroy {
 
   private apply(e: RunEvent, animate: boolean): number {
     this.statuses.update((s) => applyEvent(s, e));
+    if (e.type === 'RUN_CREATED' && e.payload?.requirement) { this.reqText.set(e.payload.requirement); this.reqOriginal.set(e.payload.requirement); }
+    if (e.type === 'REQUIREMENT_AMENDED') { this.reqText.set(String(e.payload?.requirement ?? '')); this.reqRev.update((r) => r + 1); }
+    if (e.type === 'CLARIFICATION_ANSWERED') this.reqAnswers.update((a) => ({ ...a, ...(e.payload?.answers ?? {}) }));
     if (e.type === 'STAGE_STARTED' && e.stage) this.attempts.update((a) => ({ ...a, [e.stage!]: e.payload?.attempt ?? 1 }));
     if (e.type === 'STAGE_OUTPUT' && e.stage && e.payload?.artifact) {
       this.latestHash.update((m) => ({ ...m, [e.stage!]: e.payload.artifact }));
@@ -535,7 +621,8 @@ export class Pipeline implements OnInit, OnDestroy {
     this.error.set(null);
     this.busyAction.set(true);
     try {
-      const { runId } = await this.api.startRun({ scenario: this.form.scenario, mode: this.form.mode, autoApprove: this.form.autoApprove });
+      const { runId } = await this.api.startRun({ scenario: this.form.scenario, mode: this.form.mode, autoApprove: this.form.autoApprove,
+        requirement: this.customized() ? this.form.requirement.trim() : undefined });
       this.attachLive(runId);
     } catch (e: any) {
       this.error.set(e?.error?.error ?? String(e?.message ?? e));
@@ -572,6 +659,7 @@ export class Pipeline implements OnInit, OnDestroy {
           if (!this.playing() && !this.timer) this.play();
         }
         this.liveDetail.set(d);
+        if (!this.reqText()) { this.reqText.set(d.run.requirement); this.reqOriginal.set(d.run.requirement); }
       } catch (e: any) {
         this.error.set('Lost contact with the backend: ' + (e?.message ?? e));
       }

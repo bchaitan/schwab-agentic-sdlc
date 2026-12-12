@@ -31,6 +31,11 @@ type Tab = 'metrics' | 'lineage' | 'approvals' | 'audit' | 'code' | 'report';
       </div>
 
       @if (run(); as r) {
+        <div class="card reqcard">
+          <b>📥 Requirement</b>@if (r.detail.run.requirementRev > 0) { <span class="muted small"> · revision {{ r.detail.run.requirementRev }} (clarified or amended during the run)</span> }
+          <div class="reqbody">{{ r.detail.run.requirement }}</div>
+          @if (answers(r).length) { <ul class="answers">@for (a of answers(r); track a[0]) { <li><b>{{ a[0] }}:</b> {{ a[1] }}</li> }</ul> }
+        </div>
         <div class="tiles">
           <div class="tile"><span>Status</span><b [class]="'st ' + r.metrics.status">{{ r.metrics.status }}</b></div>
           <div class="tile"><span>Stage success</span><b>{{ pct(r.metrics.stageSuccessRate) }}</b><small>{{ r.metrics.succeeded }} done · {{ r.metrics.skipped }} skipped</small></div>
@@ -110,6 +115,9 @@ type Tab = 'metrics' | 'lineage' | 'approvals' | 'audit' | 'code' | 'report';
   styles: [`
     .picker select { min-width: 380px; }
     .picker label { display: inline-flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+    .reqcard { margin-top: 14px; border-left: 5px solid var(--accent); }
+    .reqbody { white-space: pre-wrap; margin-top: 6px; font-size: 15px; }
+    .answers { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
     .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0; }
     .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; }
     .tile span { color: var(--muted); font-size: 12.5px; text-transform: uppercase; letter-spacing: .05em; }
@@ -190,5 +198,6 @@ export class Results implements OnInit {
     return t ? `${Math.round(t / 1000)}K tokens` : 'replayed (no tokens)';
   }
   time(ts: number) { return new Date(ts).toLocaleTimeString(); }
+  answers(r: RecordedRun) { return Object.entries(r.detail.run.clarifications ?? {}); }
   reasons(r: string) { try { return (JSON.parse(r) as string[]).join('; '); } catch { return r; } }
 }

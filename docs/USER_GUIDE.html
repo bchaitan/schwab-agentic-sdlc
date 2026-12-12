@@ -326,6 +326,18 @@ hand artifacts to each other. It is built for presenting to stakeholders.</p>
     at checkpoints: approve, reject with feedback, answer clarifying questions, amend the requirement, safe-stop, resume, or retry after a failure.
     Choose <i>Reference replay</i> (no key, about 1 minute) or <i>Claude</i> (needs <code>ANTHROPIC_API_KEY</code> exported before <code>./sdlc serve</code>).</div>
 </div>
+<h3>Seeing the requirement, and submitting your own</h3>
+<ul>
+  <li>Every run shows a <b>Requirement submitted</b> card above the graph. It updates as the run goes: answers to clarifying
+    questions are listed under it, and a mid-run change is shown as <i>Added by the reviewer</i>. The Results tab shows it too.</li>
+  <li>To submit your own: <b>Live pipeline → Run it live</b>, choose <b>Start from</b> (empty repository, or the existing URL
+    shortener code), then edit the <b>Requirement to submit</b> box or click <i>Clear and write my own</i>.</li>
+  <li>Your own requirement needs <b>Claude</b>: replay mode can only return the recorded URL-shortener outputs, so the console
+    blocks that combination. Start the console with the key set:
+    <code>export ANTHROPIC_API_KEY='…'</code> then <code>./sdlc serve</code>. The agents target Java 17, Spring Boot and Maven.
+    Expect 20–60 minutes per run and some API cost; the run pauses for you at the same checkpoints.</li>
+  <li>From the terminal the equivalent is <code>./sdlc run greenfield --mode claude --requirement "…"</code>.</li>
+</ul>
 <div class="tip"><b>Ambiguous scenario, run live in replay mode</b>
 At the Delivery Planner approval, use <i>Amend requirement</i> (it is pre-filled) rather than Approve. The replay data for this scenario
 was recorded for that path; approving without amending ends with tests failing and a safe escalation. That is a useful failure demo too.</div>
