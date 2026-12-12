@@ -134,11 +134,44 @@ that failed click writes are re-queued with backoff, and that drops are counted 
 
 ## Live run against Claude
 
-The greenfield scenario was also run with `--mode claude` (Claude Opus 5.5, fallback to
-Claude Sonnet 5.5). See [`examples/greenfield-live/`](../examples/greenfield-live) for the report.
-Differences from the replay:
-- Claude raised two **blocking** ambiguities on the greenfield requirement (ownership and
-  authentication for delete and stats; choice of datastore), so the run paused for clarification
-  before design, which the replay fixture does not do.
-- Each LLM-backed stage takes about a minute, so a live run takes tens of minutes rather than
-  seconds; agent wall time is dominated by `implement` (one call per task).
+The greenfield scenario was also run with `--mode claude` (Claude Opus 5.5 as primary, Claude Sonnet 5.5 as
+fallback, auto-approval up to HIGH risk so only the release needs a human). Reports are in
+[`examples/greenfield-live/`](../examples/greenfield-live). What happened, from the audit log:
+
+1. **Clarification.** Claude raised two blocking ambiguities that the replay fixture does not
+   (who may delete links and view stats; which datastore). The run parked in `AWAITING_INPUT` until
+   they were answered with `sdlc clarify`.
+2. **Bigger plan.** Design and plan succeeded; Claude decomposed the work into 14 tasks (the fixture uses 6).
+3. **Model fallback in practice.** During implementation the primary model declined several task
+   requests (`stop_reason: refusal`, typically on the URL-safety and rate-limiting tasks). Each time the
+   gateway logged `LLM_CALL_FAILED` and `LLM_FALLBACK_USED`, and the fallback model served the task.
+   One attempt was also lost to an output truncated at `max_tokens`; the stage retried from its checkpoint.
+4. **Guardrail, rollback and safe-stop.** On the third and last attempt, all 14 tasks completed, but the
+   generated `pom.xml` added `flyway-core`, `caffeine` and other libraries that are not on the
+   dependency allowlist. The change-control gate failed the stage, the workspace was rolled back to the
+   baseline, the retry budget was exhausted, and the run stopped with
+   `escalation: human intervention required`. Nothing unapproved reached the workspace. This run is kept
+   as [`attempt1-safe-stop`](../examples/greenfield-live/attempt1-safe-stop).
+5. **Root cause and fix.** The policy was enforced by the gates but never told to the agents, so they
+   designed around libraries the organisation does not allow. The agents' shared system prompt now
+   includes the allowlist and the protected paths (`Prompts.PolicyContext`), so policy is applied when the
+   plan is written rather than only after the code is generated.
+6. **Human-directed retry, then a platform refusal.** The operator retried the stage with a note
+   (`sdlc retry <run> implement --note "stay within the allowlist: schema.sql instead of Flyway ..."`),
+   which reaches the implementation agent as feedback. On this retry both models declined most
+   implementation requests with refusal category `reasoning_extraction`, which the gateway now records
+   with the API's explanation. After three attempts the stage failed again, rolled back to the baseline and
+   stopped for a human ([`attempt2-refusal-stop`](../examples/greenfield-live/attempt2-refusal-stop)).
+   The implementation prompt feeds large amounts of earlier model output (design and plan JSON) back to
+   the model, which this classifier appears to weigh. The prototype treats this as an external constraint:
+   it does not try to work around the classifier. It records the refusal, falls back, rolls back and
+   escalates.
+
+**Takeaway.** Requirements, design and plan ran live end to end. Implementation ran live through all 14
+tasks once, and every failure that followed (a policy violation, truncated output, model refusals) was
+contained by the same mechanisms the replay scenarios exercise: gates, checkpoints, bounded retries,
+fallback, rollback and safe-stop with escalation. The fully green end-to-end path is demonstrated in
+replay mode.
+
+Each LLM-backed stage takes one to three minutes, so a live run takes tens of minutes rather than the
+seconds a replay takes.

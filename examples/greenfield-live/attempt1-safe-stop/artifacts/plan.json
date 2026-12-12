@@ -1,0 +1,123 @@
+{
+  "tasks" : [ {
+    "id" : "T1",
+    "title" : "Maven project skeleton, configuration properties and baseline application.yml",
+    "description" : "Create the single-module Maven project. Pin the Spring Boot 3.4.x parent. Add dependencies: web, jdbc, actuator, validation, flyway-core, h2, caffeine, springdoc-openapi-starter-webmvc-api (pinned), and spring-boot-starter-test. Configure the surefire, failsafe and jacoco plugins. Add the application class, AppProperties, ClockConfig, application.yml with the full baseline settings, application-test.yml and .gitignore (including data/).",
+    "dependsOn" : [ ],
+    "files" : [ "pom.xml", ".gitignore", "src/main/java/com/example/shortener/ShortenerApplication.java", "src/main/java/com/example/shortener/config/AppProperties.java", "src/main/java/com/example/shortener/config/ClockConfig.java", "src/main/resources/application.yml", "src/test/resources/application-test.yml", "src/test/java/com/example/shortener/ShortenerApplicationIT.java", "src/test/java/com/example/shortener/config/AppPropertiesTest.java" ],
+    "acceptanceCriteria" : [ "'mvn verify' succeeds on Java 17 with a context-loads test under the 'test' profile using in-memory H2.", "AppProperties is bound and validated. Startup fails when app.base-url is not an absolute http/https URL. Defaults are: requestsPerMinute=10, burst=10, maxTrackedKeys=100000, idleEviction=10m, trustForwardedHeaders=false, maxBodyBytes=8192, deniedDomains=[].", "application.yml sets the following: file H2 datasource jdbc:h2:file:./data/shortener;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH; actuator exposure health,info; probes enabled; readiness group readinessState,db; show-details=never; problemdetails enabled; server.error include-stacktrace=never; server.shutdown=graceful with a 20s timeout; ECS structured console logging.", "JaCoCo is configured with a line-coverage rule of at least 0.80 on the service and domain packages. Failsafe runs *IT classes. No secrets are present in the repository." ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T2",
+    "title" : "Flyway schema, domain records and JDBC repositories",
+    "description" : "Add the V1__init.sql migration, the domain records (Link, ClickEvent, DailyCount, ReferrerCount), the LinkRepository and ClickRepository interfaces, and their JdbcClient implementations.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/resources/db/migration/V1__init.sql", "src/main/java/com/example/shortener/domain/Link.java", "src/main/java/com/example/shortener/domain/ClickEvent.java", "src/main/java/com/example/shortener/domain/DailyCount.java", "src/main/java/com/example/shortener/domain/ReferrerCount.java", "src/main/java/com/example/shortener/repository/LinkRepository.java", "src/main/java/com/example/shortener/repository/JdbcLinkRepository.java", "src/main/java/com/example/shortener/repository/ClickRepository.java", "src/main/java/com/example/shortener/repository/JdbcClickRepository.java", "src/test/java/com/example/shortener/repository/JdbcLinkRepositoryIT.java", "src/test/java/com/example/shortener/repository/JdbcClickRepositoryIT.java" ],
+    "acceptanceCriteria" : [ "The Flyway V1 migration creates the following, in PostgreSQL-compatible SQL: table link with an identity id, code VARCHAR(8) with constraint uq_link_code, original_url VARCHAR(2048) and created_at TIMESTAMP WITH TIME ZONE; table click_event with link_id FK ON DELETE CASCADE, clicked_at, clicked_day DATE and referrer_host VARCHAR(255); indexes idx_click_link_time, idx_click_link_day and idx_click_link_ref.", "There are no IP, user-agent or full-referrer columns.", "Repository ITs against in-memory H2 verify insert/findByCode/deleteByCode (affected row count). They also verify that a duplicate code throws DuplicateKeyException.", "Repository ITs verify countByLinkId, countPerDaySince (ascending, only days >= fromDay), topReferrers (count desc, then host asc, honoring LIMIT) and deleteByLinkId." ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T3",
+    "title" : "UrlValidator with literal IP, localhost, own-host and denylist checks",
+    "description" : "Implement the pure, DNS-free UrlValidator and InvalidUrlException as specified in D-DES-5, including WHATWG IPv4 numeric parsing and IPv6 literal classification.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/com/example/shortener/domain/UrlValidator.java", "src/main/java/com/example/shortener/domain/InvalidUrlException.java", "src/main/java/com/example/shortener/domain/IpLiteralClassifier.java", "src/test/java/com/example/shortener/domain/UrlValidatorTest.java", "src/test/java/com/example/shortener/domain/IpLiteralClassifierTest.java" ],
+    "acceptanceCriteria" : [ "Accepts valid http/https URLs, such as https://example.com/a?b=c.", "Rejects each of the following with InvalidUrlException carrying a stable reason code: blank or missing input; length over 2048; non-printable-ASCII characters (including CR/LF); unparseable or relative URIs; schemes other than http/https (javascript:, data:, file:, ftp:); missing host; userinfo.", "Rejects localhost, *.localhost, the app.base-url host (case-insensitive, trailing dot stripped) and denylisted domains (exact or subdomain match).", "Rejects the following literal IPs: 127.0.0.1, 10.0.0.1, 192.168.1.1, 172.16.0.1, 169.254.169.254, 0.0.0.0, [::1], [::], [fe80::1], [fc00::1] and [::ffff:127.0.0.1]. It also rejects WHATWG numeric forms: 2130706433, 0x7f000001, 0177.0.0.1 and 127.1.", "Performs no DNS lookups; this is verified by code review, since only literal parsing is used.", "Parameterized JUnit 5 tests cover all of the cases above." ],
+    "risk" : "HIGH"
+  }, {
+    "id" : "T4",
+    "title" : "ShortCodeGenerator (SecureRandom base62)",
+    "description" : "Implement the base62 code generator with an injectable RNG and a reserved-code exclusion set.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/com/example/shortener/domain/ShortCodeGenerator.java", "src/test/java/com/example/shortener/domain/ShortCodeGeneratorTest.java" ],
+    "acceptanceCriteria" : [ "Codes are always exactly 8 characters matching [0-9A-Za-z]{8}.", "Uses SecureRandom by default, with nextInt(62) per character.", "Never returns a reserved code such as 'actuator'. A test with an injected deterministic RNG proves the reserved code is skipped.", "Generating 10,000 codes yields no duplicates and only valid characters." ],
+    "risk" : "LOW"
+  }, {
+    "id" : "T5",
+    "title" : "ReferrerNormalizer",
+    "description" : "Implement the pure function that maps a raw Referer header to a normalized lowercase host or '(direct)'.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/com/example/shortener/domain/ReferrerNormalizer.java", "src/test/java/com/example/shortener/domain/ReferrerNormalizerTest.java" ],
+    "acceptanceCriteria" : [ "'https://A.com/path?q=1' maps to 'a.com', and 'http://b.com./x' maps to 'b.com'.", "Null, blank, unparseable, hostless or non-http(s) referrers map to '(direct)'.", "Results are truncated to 255 characters.", "The path, query and userinfo are never included in the output." ],
+    "risk" : "LOW"
+  }, {
+    "id" : "T6",
+    "title" : "Micrometer ShortenerMetrics",
+    "description" : "Add the ShortenerMetrics component that wraps a MeterRegistry and exposes the four counters.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/com/example/shortener/metrics/ShortenerMetrics.java", "src/test/java/com/example/shortener/metrics/ShortenerMetricsTest.java" ],
+    "acceptanceCriteria" : [ "Registers the counters shortener.links.created, shortener.redirects.served, shortener.ratelimit.rejected and shortener.clicks.record.failures.", "A unit test with SimpleMeterRegistry verifies that each increment method updates its counter." ],
+    "risk" : "LOW"
+  }, {
+    "id" : "T7",
+    "title" : "Services: LinkService, ClickService, StatsService",
+    "description" : "Implement LinkService, ClickService and StatsService, together with LinkNotFoundException and InvalidStatsParameterException.",
+    "dependsOn" : [ "T2", "T3", "T4", "T5", "T6" ],
+    "files" : [ "src/main/java/com/example/shortener/service/LinkService.java", "src/main/java/com/example/shortener/service/ClickService.java", "src/main/java/com/example/shortener/service/StatsService.java", "src/main/java/com/example/shortener/service/LinkNotFoundException.java", "src/main/java/com/example/shortener/service/CodeGenerationException.java", "src/main/java/com/example/shortener/service/InvalidStatsParameterException.java", "src/main/java/com/example/shortener/service/Stats.java", "src/test/java/com/example/shortener/service/LinkServiceTest.java", "src/test/java/com/example/shortener/service/ClickServiceTest.java", "src/test/java/com/example/shortener/service/StatsServiceTest.java" ],
+    "acceptanceCriteria" : [ "LinkService.create validates the URL, generates a code and inserts it. It retries up to 5 times on DuplicateKeyException, then throws an exception that results in a 500. It increments links.created. shortUrl is baseUrl (trailing slash stripped) + '/' + code.", "LinkService.get, resolve and delete throw LinkNotFoundException for unknown codes. delete is @Transactional, removes clicks and then the link, and throws LinkNotFoundException when 0 rows are affected.", "ClickService.record computes clicked_at and clicked_day in UTC from the injected Clock and stores only the normalized host. It swallows DataAccessException and RuntimeException, logs a WARN with the code and exception class only, and increments clicks.record.failures.", "StatsService clamps days to 365 and limit to 50, with defaults of 30 and 10. It rejects values below 1 with a validation exception. The window is [today-(days-1), today]. It throws 404 for unknown codes and runs read-only.", "Unit tests use mocked repositories and a fixed Clock, including clicks that cross UTC midnight. INFO logs contain only the code and host." ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T8",
+    "title" : "RFC 7807 error handling",
+    "description" : "Implement GlobalExceptionHandler (a ResponseEntityExceptionHandler subclass), the ErrorController/ErrorAttributes override, RateLimitExceededException, PayloadTooLargeException and a ProblemResponseWriter for filters.",
+    "dependsOn" : [ "T7" ],
+    "files" : [ "src/main/java/com/example/shortener/api/GlobalExceptionHandler.java", "src/main/java/com/example/shortener/api/ProblemErrorController.java", "src/main/java/com/example/shortener/web/ProblemResponseWriter.java", "src/main/java/com/example/shortener/ratelimit/RateLimitExceededException.java", "src/main/java/com/example/shortener/web/PayloadTooLargeException.java", "src/test/java/com/example/shortener/api/GlobalExceptionHandlerTest.java" ],
+    "acceptanceCriteria" : [ "Errors map to statuses as follows: InvalidUrlException and InvalidStatsParameterException to 400; malformed JSON, missing url or a type mismatch to 400; LinkNotFoundException and NoResourceFoundException to 404; unsupported media type to 415; PayloadTooLarge to 413; RateLimitExceededException to 429 with Retry-After; any other exception to 500 with a generic detail.", "Every error body is application/problem+json and contains no stack trace, exception class name or SQL text. Container-level errors are also rendered as problem+json.", "A shared ProblemResponseWriter utility is available so filters can write problem+json directly.", "A WebMvc slice test with a stub controller verifies each mapping." ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T9",
+    "title" : "REST controllers, DTOs and API integration tests",
+    "description" : "Implement the DTO records, LinkController (create, get, stats, delete) and RedirectController (GET/HEAD /{code:[0-9A-Za-z]{8}}). Code patterns are also enforced on API paths.",
+    "dependsOn" : [ "T7", "T8" ],
+    "files" : [ "src/main/java/com/example/shortener/api/LinkController.java", "src/main/java/com/example/shortener/api/RedirectController.java", "src/main/java/com/example/shortener/api/dto/CreateLinkRequest.java", "src/main/java/com/example/shortener/api/dto/LinkResponse.java", "src/main/java/com/example/shortener/api/dto/LinkDetailsResponse.java", "src/main/java/com/example/shortener/api/dto/StatsResponse.java", "src/test/java/com/example/shortener/api/LinkControllerIT.java", "src/test/java/com/example/shortener/api/RedirectControllerIT.java", "src/test/java/com/example/shortener/api/StatsIT.java" ],
+    "acceptanceCriteria" : [ "AC-1: POST returns 201 with an 8-character base62 code, shortUrl, originalUrl and createdAt, plus Location {base-url}/api/links/{code}.", "AC-2, AC-3 and AC-4 cases return 400 problem+json, and the link row count is unchanged.", "AC-5: GET /{code} returns 302 with Location exactly equal to the stored URL, Cache-Control: no-store and an empty body. HEAD returns 302 without recording a click.", "AC-6: unknown, deleted and malformed codes return 404 with no Location header.", "AC-7: N redirects produce totalClicks=N. AC-9: referrer ordering and '(direct)' counting are correct. AC-10: the click_event table contains only host data.", "AC-11: metadata is returned with totalClicks. AC-12: DELETE returns 204, after which redirect, metadata and stats all return 404, and a second DELETE returns 404.", "Stats days and limit values are clamped. days=0 or a non-numeric value returns 400.", "All verified in MockMvc ITs with in-memory H2." ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T10",
+    "title" : "Per-IP token-bucket creation rate limiter",
+    "description" : "Implement TokenBucket, CreationRateLimiter (Caffeine, bounded), ClientIpResolver and CreationRateLimitFilter.",
+    "dependsOn" : [ "T6", "T8" ],
+    "files" : [ "src/main/java/com/example/shortener/ratelimit/TokenBucket.java", "src/main/java/com/example/shortener/ratelimit/CreationRateLimiter.java", "src/main/java/com/example/shortener/ratelimit/ClientIpResolver.java", "src/main/java/com/example/shortener/ratelimit/CreationRateLimitFilter.java", "src/test/java/com/example/shortener/ratelimit/TokenBucketTest.java", "src/test/java/com/example/shortener/ratelimit/CreationRateLimiterTest.java", "src/test/java/com/example/shortener/ratelimit/CreationRateLimitFilterTest.java" ],
+    "acceptanceCriteria" : [ "TokenBucket (capacity=burst, refill=requestsPerMinute) with a fake Clock: allows burst requests, then denies the next one. Retry-After is ceil(seconds to the next token) and at least 1. Requests are allowed again after the refill interval, with no sleeps in the tests.", "CreationRateLimiter uses a Caffeine cache with maximumSize and expireAfterAccess taken from properties. A test with a fake ticker verifies idle eviction. IPv6 keys collapse to /64.", "ClientIpResolver returns request.getRemoteAddr().", "CreationRateLimitFilter applies only to POST /api/links. On denial it writes 429 problem+json with Retry-After and increments ratelimit.rejected. Unit tests use MockHttpServletRequest." ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T11",
+    "title" : "Request size limit, security headers, filter wiring and rate-limit ITs",
+    "description" : "Implement the body-size and security-header filters and WebConfig filter registration and ordering, including conditional ForwardedHeaderFilter registration. Add filter integration tests.",
+    "dependsOn" : [ "T9", "T10" ],
+    "files" : [ "src/main/java/com/example/shortener/web/RequestSizeLimitFilter.java", "src/main/java/com/example/shortener/web/SecurityHeadersFilter.java", "src/main/java/com/example/shortener/config/WebConfig.java", "src/test/java/com/example/shortener/web/RequestSizeLimitFilterTest.java", "src/test/java/com/example/shortener/web/SecurityHeadersIT.java", "src/test/java/com/example/shortener/ratelimit/RateLimitIT.java", "src/test/java/com/example/shortener/ratelimit/ForwardedHeadersIT.java" ],
+    "acceptanceCriteria" : [ "RequestSizeLimitFilter returns 413 problem+json for a Content-Length over max-body-bytes and for chunked bodies that exceed the limit.", "SecurityHeadersFilter sets X-Content-Type-Options: nosniff on every response. On /api/** responses it also sets Referrer-Policy: no-referrer, Cache-Control: no-store, X-Frame-Options: DENY and a CSP of default-src 'none'; frame-ancestors 'none'.", "WebConfig registers filters in this order: ForwardedHeaderFilter (only when trust-forwarded-headers=true), size limit, security headers, rate limit.", "AC-13 IT: the 11th POST from one IP returns 429 with Retry-After, while a different remoteAddr is still accepted.", "AC-14 IT: redirects and GET endpoints are never limited.", "IT: X-Forwarded-For is ignored by default and honored only with the trust property enabled." ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T12",
+    "title" : "Actuator probes, exposure, OpenAPI and metrics verification",
+    "description" : "Add OpenApiConfig (API info and documented limitations) and ITs for actuator exposure, probes, OpenAPI and metrics. Adjust application.yml only if the tests reveal a gap.",
+    "dependsOn" : [ "T11" ],
+    "files" : [ "src/main/java/com/example/shortener/config/OpenApiConfig.java", "src/test/java/com/example/shortener/ops/ActuatorIT.java", "src/test/java/com/example/shortener/ops/ReadinessDownIT.java", "src/test/java/com/example/shortener/ops/OpenApiIT.java", "src/test/java/com/example/shortener/ops/MetricsIT.java" ],
+    "acceptanceCriteria" : [ "AC-15: liveness and readiness return 200 UP. Readiness returns 503 DOWN when the db health indicator is DOWN, tested with a mocked DOWN DataSourceHealthIndicator bean.", "AC-16: /actuator/env, /actuator/beans and /actuator/metrics return 404. /actuator/info returns 200.", "GET /v3/api-docs returns JSON documenting all /api/links operations and /{code}, with the ASCII-only URL note. Swagger UI is not present.", "IT: the metric counters increase after create, redirect and rate-limit rejection." ],
+    "risk" : "LOW"
+  }, {
+    "id" : "T13",
+    "title" : "Acceptance ITs: uniqueness, restart persistence, UTC days, error leak sweep",
+    "description" : "Add cross-cutting acceptance ITs: uniqueness at scale, restart persistence, UTC day bucketing end-to-end and an error-body leak sweep. Confirm that the coverage gate passes.",
+    "dependsOn" : [ "T12" ],
+    "files" : [ "src/test/java/com/example/shortener/acceptance/UniquenessIT.java", "src/test/java/com/example/shortener/acceptance/PersistenceRestartIT.java", "src/test/java/com/example/shortener/acceptance/DailyBucketsIT.java", "src/test/java/com/example/shortener/acceptance/ErrorBodyLeakIT.java" ],
+    "acceptanceCriteria" : [ "AC-17: two creations of the same URL yield distinct codes, and 10,000 creations through LinkService produce no duplicates and no failures. The rate limiter is not involved.", "AC-18: a context started twice against a @TempDir file H2 database still has the link and clicks after restart.", "AC-8 end-to-end: with Clock overridden via @TestConfiguration across UTC midnight, clicksPerDay shows two ascending entries with the correct counts.", "AC-20: a sweep of error scenarios asserts problem+json with no 'Exception', 'at com.' or SQL text in the bodies.", "'mvn verify' passes and the JaCoCo gate (>= 80% on service and domain) is met." ],
+    "risk" : "MEDIUM"
+  }, {
+    "id" : "T14",
+    "title" : "Dockerfile and README with known limitations",
+    "description" : "Add the Dockerfile, .dockerignore and README with the API, configuration and known limitations.",
+    "dependsOn" : [ "T13" ],
+    "files" : [ "Dockerfile", ".dockerignore", "README.md" ],
+    "acceptanceCriteria" : [ "The Dockerfile uses a multi-stage Maven build and runs on eclipse-temurin:17-jre as uid 10001 (non-root). It declares VOLUME /app/data, sets the default SPRING_DATASOURCE_URL to /app/data and expects APP_BASE_URL. The image contains no secrets.", "AC-21: the README documents the following: no accounts (anyone holding a code can view stats and delete); per-instance in-memory rate limiting; single instance with embedded H2; DNS-resolved internal hosts not blocked; the ASCII-only URL requirement; trust-forwarded-headers guidance; link-preview bots inflating clicks; and metrics not exposed over HTTP.", "The README lists the API, configuration properties and run/build instructions." ],
+    "risk" : "LOW"
+  } ],
+  "decisions" : [ {
+    "id" : "D-PLAN-1",
+    "statement" : "Order the work bottom-up: build skeleton and config, then persistence, then pure domain helpers, then services, then error handling, then controllers, then filters and rate limiting, then actuator and OpenAPI, then end-to-end and restart tests, then ops artifacts.",
+    "rationale" : "Pure domain helpers have no dependencies and can be built and tested in parallel. Services need repositories and helpers. Controllers need services and the error handler. Filters and ops artifacts come last. This keeps every task small and the graph acyclic.",
+    "alternatives" : [ ],
+    "assumption" : false,
+    "confidence" : 0.85
+  } ]
+}

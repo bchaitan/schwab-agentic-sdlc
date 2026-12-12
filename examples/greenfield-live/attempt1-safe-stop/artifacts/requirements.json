@@ -1,0 +1,210 @@
+{
+  "title" : "Internet-facing URL Shortener Service with Click Analytics (v1)",
+  "problemStatement" : "Build a greenfield, internet-facing URL shortener HTTP service (Java 17, Spring Boot 3, Maven). Clients submit an http/https long URL and receive a short code and short URL. Visiting /{code} issues a 302 redirect to the stored URL and records a click event. Clients can look up a link, delete a link, and view analytics (total clicks, clicks per UTC day, top referrer hosts). There are no user accounts: any holder of a code may view stats or delete the link, which is a documented limitation. The service must resist abuse. Strict destination validation prevents dangerous schemes and internal-target redirects, the service never fetches destinations (no SSRF), and per-IP in-memory rate limiting protects link creation. Persistence uses embedded H2 in PostgreSQL mode via JDBC repositories with Flyway migrations, so it can migrate to PostgreSQL later, with no other infrastructure. The service exposes Actuator liveness and readiness probes and is production ready in terms of tests, configuration, logging, metrics and error handling.",
+  "changeType" : "GREENFIELD",
+  "functional" : [ {
+    "id" : "FR-1",
+    "text" : "POST /api/links accepts JSON {url} and creates a short link with a server-generated, unique, unguessable 8-character base62 code. It returns 201 with code, shortUrl, originalUrl and createdAt.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-2",
+    "text" : "Destination URLs are validated before storage. Only http/https absolute URLs are accepted, with a maximum length of 2048, a non-empty host and no userinfo. Hosts that are literal loopback, private, link-local or unspecified IPs, 'localhost', or the service's own host are rejected. Invalid input returns 400.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-3",
+    "text" : "GET /{code} responds with a 302 redirect to the stored original URL for existing links, with Cache-Control: no-store. Unknown, deleted or malformed codes return 404. The redirect target is never taken from request parameters.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-4",
+    "text" : "Every successful redirect records a click event with a UTC timestamp and the normalized Referer host (or '(direct)' when the Referer is absent or unparseable).",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-5",
+    "text" : "GET /api/links/{code}/stats returns totalClicks, clicksPerDay (UTC date to count, last 30 days by default, 'days' parameter capped at 365) and topReferrers (host and count, descending, top 10 by default, 'limit' parameter capped at 50). Unknown codes return 404.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-6",
+    "text" : "GET /api/links/{code} returns the link metadata (code, shortUrl, originalUrl, createdAt, totalClicks), or 404 for unknown codes.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-7",
+    "text" : "DELETE /api/links/{code} deletes the link and its click events and returns 204, or 404 if the link does not exist. Deleted codes stop redirecting immediately.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-8",
+    "text" : "Link creation is rate limited per client IP (default 10 requests per minute, configurable). Excess requests receive 429 with a Retry-After header.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-9",
+    "text" : "Expose liveness and readiness health endpoints via Spring Boot Actuator. Readiness includes the database health.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-10",
+    "text" : "All errors are returned as RFC 7807 application/problem+json without stack traces or internal details.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-11",
+    "text" : "The public base URL used to build shortUrl is configurable (app.base-url).",
+    "priority" : "SHOULD"
+  }, {
+    "id" : "FR-12",
+    "text" : "Publish an OpenAPI description of the API.",
+    "priority" : "SHOULD"
+  }, {
+    "id" : "FR-13",
+    "text" : "Accept an optional configurable domain denylist for destination hosts.",
+    "priority" : "COULD"
+  } ],
+  "nonFunctional" : [ {
+    "id" : "NFR-1",
+    "text" : "Security: no open redirect (redirect targets come only from validated stored URLs), no SSRF (the server never fetches destination URLs), and no XSS vectors (non-http/https schemes rejected, responses are JSON). Request body size is limited (for example 8 KB). Security headers are set (X-Content-Type-Options: nosniff, Referrer-Policy for API responses).",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-2",
+    "text" : "Short codes are generated with a cryptographically secure RNG, with at least 47 bits of entropy (8 base62 characters), to resist enumeration.",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-3",
+    "text" : "Persistence uses H2 in PostgreSQL mode via JDBC behind repository interfaces, with Flyway migrations written in PostgreSQL-compatible SQL. A file-based datasource is the default so data persists across restarts. No Redis or other external infrastructure is used.",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-4",
+    "text" : "Privacy: do not persist client IP addresses or full referrer URLs. Store only the referrer host.",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-5",
+    "text" : "Rate limiter memory is bounded: per-IP buckets are evicted after inactivity, with a maximum number of tracked keys.",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-6",
+    "text" : "Build and test: Java 17, Spring Boot 3, Maven, JUnit 5. 'mvn verify' runs unit and integration tests, and service/domain line coverage is at least 80%.",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-7",
+    "text" : "Operability: structured logging that excludes full destination URLs at INFO level, graceful shutdown enabled, and configuration via environment or properties with no secrets in the repository. Only actuator health and info are exposed.",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-8",
+    "text" : "Performance: redirect p95 latency under 50 ms and creation p95 under 100 ms at 100 requests per second on a single instance (excluding network). Indexes exist on link code and on click (link_id, clicked_at).",
+    "priority" : "SHOULD"
+  }, {
+    "id" : "NFR-9",
+    "text" : "Observability: Micrometer metrics for links created, redirects served, rate-limit rejections and click-recording failures.",
+    "priority" : "SHOULD"
+  }, {
+    "id" : "NFR-10",
+    "text" : "Ship a container image (Dockerfile) running as a non-root user, with a volume for the H2 data directory.",
+    "priority" : "SHOULD"
+  }, {
+    "id" : "NFR-11",
+    "text" : "Document known limitations: no ownership or authentication (anyone with a code can view stats and delete), per-instance in-memory rate limiting, single-instance deployment with embedded H2, and DNS-based internal hosts not blocked.",
+    "priority" : "MUST"
+  } ],
+  "ambiguities" : [ {
+    "id" : "AMB-3",
+    "question" : "Should redirects use 301 (permanent, cacheable) or 302 (temporary)?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "Use 302 Found with Cache-Control: no-store so that every visit reaches the service and is counted. 301 would let browsers cache the redirect, which hides clicks from analytics and would keep redirecting after a link is deleted."
+  }, {
+    "id" : "AMB-4",
+    "question" : "What is the deployment topology: a single instance with persistent disk, or multiple replicas?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "Use a file-based H2 database (path configurable via spring.datasource.url, default ./data/shortener). Run a single instance in v1, because H2 embedded and the in-memory rate limiter are not shared across instances."
+  }, {
+    "id" : "AMB-5",
+    "question" : "Is the service deployed behind a trusted reverse proxy or load balancer that sets X-Forwarded-For?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "By default, derive the client IP from the socket remote address. Honor X-Forwarded-For only when the property app.ratelimit.trust-forwarded-headers=true (via Spring's server.forward-headers-strategy), so clients cannot spoof their IP to bypass rate limits."
+  }, {
+    "id" : "AMB-6",
+    "question" : "Should destination hosts be resolved via DNS at creation time to block names that resolve to internal addresses, and should a domain denylist or malware-scanning integration be applied?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "Do not perform DNS resolution at creation time. Reject only literal private, loopback, link-local and unspecified IPs, 'localhost', and the service's own host. Document that DNS names resolving to private IPs are not blocked; the redirect is executed by the visitor's browser, not by the server, so the server itself is not exposed to SSRF."
+  }, {
+    "id" : "AMB-7",
+    "question" : "Should links expire, and how long should click analytics be retained?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "Links never expire. Click events are retained indefinitely and deleted together with the link. The clicksPerDay response defaults to the last 30 days, overridable with a 'days' query parameter capped at 365."
+  }, {
+    "id" : "AMB-8",
+    "question" : "Should users be able to choose a custom alias for the short code?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "No custom aliases in v1. Codes are always generated by the server."
+  }, {
+    "id" : "AMB-9",
+    "question" : "What public domain or base URL will short links use?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "Configure the public base URL via app.base-url (required in production, default http://localhost:8080). Serve redirects at the root path /{code} and the API under /api."
+  }, {
+    "id" : "AMB-10",
+    "question" : "What creation rate limit values should be used?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "Set the creation limit to 10 requests per minute per IP, plus a burst capacity of 10. Make both values configurable via application properties."
+  } ],
+  "outOfScope" : [ "User accounts, authentication and per-link ownership or delete tokens (v1, per AMB-1)", "Custom aliases or vanity codes", "Link expiration and scheduled analytics retention purging", "Redis, external caches, message queues or a separately managed database in v1 (per AMB-2)", "Distributed or multi-instance rate limiting", "Fetching, previewing or malware-scanning destination URLs", "Geo-location, device or user-agent analytics, and unique-visitor counting", "A web UI frontend", "QR code generation", "Editing the destination of an existing link" ],
+  "acceptanceCriteria" : [ "AC-1: POST /api/links with body {\"url\":\"https://example.com/a?b=c\"} returns 201 Created with JSON containing code (8 base62 chars), shortUrl (configured base URL + '/' + code), originalUrl and createdAt, plus a Location header pointing to /api/links/{code}.", "AC-2: POST /api/links with a URL using any scheme other than http/https (e.g. javascript:alert(1), data:text/html,..., file:///etc/passwd, ftp://x) returns 400 with an RFC 7807 problem+json body and creates no record.", "AC-3: POST /api/links with a malformed URL, a URL longer than 2048 characters, a URL with embedded credentials (https://user:pass@host), a URL with no host, or an empty or missing url field returns 400.", "AC-4: POST /api/links with a URL whose host is a literal loopback, private, link-local or unspecified IP (127.0.0.1, 10.0.0.1, 192.168.1.1, 169.254.169.254, [::1], 0.0.0.0), or is 'localhost', or whose host equals the service's own configured short-link host, returns 400.", "AC-5: GET /{code} for an existing link returns 302 Found with a Location header exactly equal to the stored original URL, a Cache-Control: no-store header and no response body content beyond an optional minimal message.", "AC-6: GET /{code} for an unknown, deleted or syntactically invalid code returns 404 and never issues a redirect.", "AC-7: After N successful GET /{code} requests, GET /api/links/{code}/stats reports totalClicks = N.", "AC-8: Clicks on two different UTC days appear as two entries in clicksPerDay with the correct per-day counts, sorted ascending by date (YYYY-MM-DD, UTC).", "AC-9: With clicks having Referer hosts a.com x3, b.com x2 and no Referer x1, topReferrers lists a.com (3) then b.com (2), and the referer-less click is counted under '(direct)'. At most 10 referrers are returned by default.", "AC-10: Referrer analytics store only the referrer host, never the full referrer URL, path or query string. The client IP is not persisted with click events.", "AC-11: GET /api/links/{code} returns 200 with code, shortUrl, originalUrl, createdAt and totalClicks for an existing link, and 404 for an unknown link.", "AC-12: DELETE /api/links/{code} returns 204 for an existing link. Afterwards GET /{code}, GET /api/links/{code} and GET /api/links/{code}/stats all return 404. A second DELETE of the same code returns 404.", "AC-13: When a single client IP exceeds the configured creation limit (default 10 requests per minute), further POST /api/links calls return 429 with a Retry-After header. Requests from a different IP are still accepted, and the client is accepted again after the window elapses.", "AC-14: Redirect (GET /{code}) and read endpoints are not subject to the creation rate limit.", "AC-15: GET /actuator/health/liveness and GET /actuator/health/readiness return 200 with status UP when the application is running and the database is reachable. Readiness reports DOWN when the database health indicator is DOWN.", "AC-16: Only the health and info actuator endpoints are exposed over HTTP. GET /actuator/env and GET /actuator/beans return 404.", "AC-17: Two links created for the same long URL receive distinct codes. Generating 10,000 links in a test produces no duplicate codes and no failed creations.", "AC-18: Links and click data persist across an application restart when using the default file-based H2 configuration.", "AC-19: The application builds with 'mvn verify' on Java 17. All unit and integration tests (JUnit 5, Spring Boot Test, MockMvc) pass, and line coverage of the service/domain layer is at least 80%.", "AC-20: Every error response uses application/problem+json and contains no stack traces or internal class names.", "AC-21: The README documents that anyone holding a code can view stats and delete the link (no accounts in v1), and that rate-limit state is per-instance and in-memory." ],
+  "decisions" : [ {
+    "id" : "D-REQ-1",
+    "statement" : "No authentication in v1. Create, lookup, stats and delete are open to anyone. The resulting weakness is documented as a known limitation.",
+    "rationale" : "The human decided that v1 has no accounts and that delete is permitted for any holder of the code, documented as a known limitation.",
+    "alternatives" : [ "User accounts with ownership of links: rejected per clarification AMB-1.", "Return a secret delete token at creation: rejected per clarification AMB-1, which allows deletion by anyone holding the code; it can be revisited later." ],
+    "assumption" : false,
+    "confidence" : 0.95
+  }, {
+    "id" : "D-REQ-2",
+    "statement" : "Persistence uses H2 (MODE=PostgreSQL) via Spring JDBC (JdbcTemplate/JdbcClient) behind repository interfaces. Flyway manages the schema migrations.",
+    "rationale" : "Per clarification AMB-2, use an embedded H2 database in PostgreSQL compatibility mode behind a repository abstraction. Flyway migrations give a schema that is portable to PostgreSQL later.",
+    "alternatives" : [ "Spring Data JPA with Hibernate: viable, but heavier and adds dialect concerns. JdbcTemplate keeps SQL explicit and portable.", "Redis or an external database: rejected per clarification AMB-2." ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-REQ-3",
+    "statement" : "Short codes are 8-character base62 strings generated with SecureRandom. Uniqueness is enforced by a database unique constraint, with bounded retry on collision.",
+    "rationale" : "Unguessable random codes mitigate enumeration of links, which is important because possession of a code grants stats access and delete rights. 62^8 is about 2.2e14, so collisions are rare, and they are handled by retry.",
+    "alternatives" : [ "Base62 encoding of an auto-increment ID: rejected because codes become sequential and enumerable, which matters since anyone holding a code can view stats and delete.", "Hashing the URL: rejected because it causes collisions and deduplication semantics that were not requested." ],
+    "assumption" : true,
+    "confidence" : 0.8
+  }, {
+    "id" : "D-REQ-4",
+    "statement" : "Redirects use 302 Found with Cache-Control: no-store (see AMB-3).",
+    "rationale" : "Analytics accuracy and the ability to delete a link both require that redirects are not cached.",
+    "alternatives" : [ "301 Moved Permanently: rejected because browser caching breaks click counts and deletion." ],
+    "assumption" : true,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-REQ-5",
+    "statement" : "Per-IP token-bucket rate limiting applies to POST /api/links, using in-memory state with bounded size and eviction of idle entries.",
+    "rationale" : "Per clarification AMB-1, creation is protected with per-IP rate limiting. No shared infrastructure is allowed, so state is per-instance.",
+    "alternatives" : [ "Bucket4j with an in-memory Caffeine cache: acceptable as an implementation option and left to the design stage.", "Distributed rate limiting with Redis: rejected per clarification AMB-2.", "Gateway or WAF rate limiting only: rejected because the application must be safe on its own." ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-REQ-6",
+    "statement" : "Destination URL validation requires: http/https scheme only; at most 2048 characters; a non-empty host; no userinfo; no literal private, loopback, link-local or unspecified IP; not 'localhost'; not the service's own host. The service never dereferences destination URLs (no previews or fetches).",
+    "rationale" : "Abuse prevention for the redirect itself: only validated, stored destinations are ever emitted. There is no redirect to request-supplied parameters, and the server never fetches the destination. This eliminates the open-redirect and SSRF vectors.",
+    "alternatives" : [ "Allow any scheme: rejected because it permits stored XSS via javascript: and data: URLs.", "DNS resolution checks: deferred (see AMB-6) because of the time-of-check/time-of-use gap, added latency, and limited value given the server never fetches destination URLs." ],
+    "assumption" : true,
+    "confidence" : 0.8
+  }, {
+    "id" : "D-REQ-7",
+    "statement" : "Each redirect records a click event containing link id, a UTC timestamp and the normalized referrer host (or '(direct)'). Aggregation is done by query. Days are computed in UTC.",
+    "rationale" : "This covers total clicks, clicks per day and top referrers while minimizing personal data.",
+    "alternatives" : [ "Store the full Referer and IP: rejected for privacy and data minimization reasons; it is not needed for the requested metrics.", "Store only aggregated counters: rejected because per-day and referrer breakdowns are simpler and more flexible with raw events at v1 scale." ],
+    "assumption" : true,
+    "confidence" : 0.75
+  }, {
+    "id" : "D-REQ-8",
+    "statement" : "Click recording is synchronous within the redirect request. A failure to record a click must not prevent the redirect; it is logged and counted in a metric.",
+    "rationale" : "Simplicity and correctness for v1 with an embedded database.",
+    "alternatives" : [ "Asynchronous event queue: deferred because it adds complexity and the risk of losing events on shutdown; it can be introduced later if redirect latency suffers." ],
+    "assumption" : true,
+    "confidence" : 0.7
+  }, {
+    "id" : "D-REQ-9",
+    "statement" : "Health checks use Spring Boot Actuator liveness and readiness probes, with only the health and info endpoints exposed.",
+    "rationale" : "Health checks are needed for deployment, and exposure is kept minimal for internet safety.",
+    "alternatives" : [ "Custom health endpoints: rejected because Actuator is the standard choice and integrates with Kubernetes probes." ],
+    "assumption" : false,
+    "confidence" : 0.9
+  } ]
+}

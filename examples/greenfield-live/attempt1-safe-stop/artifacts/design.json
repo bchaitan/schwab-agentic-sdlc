@@ -1,0 +1,160 @@
+{
+  "summary" : "This is a single-module Spring Boot 3.4 (Java 17, Maven) service with a classic layered design. Two controllers serve the API: LinkController (/api/links CRUD and stats) and RedirectController (GET /{code:[0-9A-Za-z]{8}} returning 302 with no-store). Services (LinkService, ClickService, StatsService) use pure domain helpers (UrlValidator with DNS-free literal IP checks, SecureRandom ShortCodeGenerator, ReferrerNormalizer) and JdbcClient repositories over file-based H2 in PostgreSQL mode, with Flyway V1 creating the link and click_event tables. click_event stores only the UTC timestamp, UTC day and referrer host. Cross-cutting concerns are plain servlet filters rather than Spring Security: an 8 KB body limit, security headers, and a per-IP token-bucket creation rate limiter backed by a bounded Caffeine cache that honors forwarded headers only when explicitly trusted. Errors are RFC 7807 ProblemDetail with no internal details. Actuator exposes only health (liveness, and readiness including db) and info, Micrometer counters cover the key events, and OpenAPI is served at /v3/api-docs. The design ships with structured logging, graceful shutdown, a non-root Dockerfile with a data volume, and a JUnit 5 unit-plus-integration test suite with a JaCoCo 80% gate on the service and domain layers.",
+  "components" : [ "Package root com.example.shortener (single Maven module, Spring Boot 3.4.x, Java 17), organized into the packages below. Dependencies: spring-boot-starter-web, spring-boot-starter-jdbc, spring-boot-starter-actuator, spring-boot-starter-validation, flyway-core, h2, caffeine, springdoc-openapi-starter-webmvc-api, micrometer-core (transitive). Test dependencies: spring-boot-starter-test (JUnit 5, MockMvc, AssertJ, Mockito). Build plugins: jacoco-maven-plugin and maven-failsafe-plugin.", "api.LinkController (@RestController, /api/links): POST create (returns 201 with Location header), GET metadata, GET stats, DELETE. Only maps DTOs and delegates to the services; contains no business logic.", "api.RedirectController (@Controller): GET /{code:[0-9A-Za-z]{8}} delegates to LinkService.resolve. It returns 302 with the Location header set to the stored URL string verbatim and Cache-Control: no-store, then calls ClickService.record. HEAD requests are answered without recording a click.", "api.dto records: CreateLinkRequest(String url), LinkResponse(code, shortUrl, originalUrl, createdAt), LinkDetailsResponse(+ totalClicks), StatsResponse(code, totalClicks, days, clicksPerDay: List<DailyCount{date: LocalDate, count: long}>, topReferrers: List<ReferrerCount{host, count}>).", "api.GlobalExceptionHandler (@RestControllerAdvice extends ResponseEntityExceptionHandler). It maps InvalidUrlException to 400, LinkNotFoundException to 404, NoResourceFoundException to 404, malformed JSON or missing fields to 400, RateLimitExceededException to 429 with Retry-After, PayloadTooLarge to 413, and any other Exception to 500 with a generic detail. Every error is a ProblemDetail rendered as application/problem+json, with spring.mvc.problemdetails.enabled=true. A custom ErrorController/ErrorAttributes override ensures container-level errors are also rendered as problem+json without exception or trace details.", "service.LinkService: create(url) performs validation, then code generation, then insert with up to 5 retries on DuplicateKeyException; it also provides get(code), resolve(code), delete(code) (@Transactional), and shortUrl building from AppProperties.baseUrl. It increments the links.created metric.", "service.ClickService: record(linkId, refererHeader) normalizes the referrer, computes clicked_at and clicked_day (UTC) from an injected Clock, and inserts the click. It catches DataAccessException and RuntimeException, logs a WARN with the code only, and increments the click-record-failure metric; it never throws to the redirect path.", "service.StatsService: stats(code, days, limit) clamps days to 1..365 (default 30) and limit to 1..50 (default 10), returns 404 for unknown codes, and runs the aggregate queries in a read-only transaction.", "domain.UrlValidator: a pure class with no DNS and no network access. It checks length, printable ASCII, URI parse, scheme, host, userinfo, IPv4/IPv6 literals (including WHATWG numeric forms and IPv4-mapped IPv6), localhost, the service's own host and the configured denylist. It throws InvalidUrlException with a stable, safe reason code.", "domain.ShortCodeGenerator: an 8-character base62 generator using SecureRandom.nextInt(62), which has no modulo bias. It rejects reserved codes such as 'actuator'. The RNG is injected so tests can be deterministic.", "domain.ReferrerNormalizer: a pure function that turns a raw Referer header into a lowercase ASCII host without a trailing dot, truncated to 255 characters, or '(direct)'.", "ratelimit.TokenBucket: a small synchronized token bucket with capacity and refill-per-minute, driven by an injected Clock. tryConsume() returns either 'allowed' or 'retry after N seconds'.", "ratelimit.CreationRateLimiter: a Caffeine Cache<String, TokenBucket> with maximumSize (default 100000) and expireAfterAccess (default 10 min). Keys come from ClientIpResolver; IPv6 addresses are collapsed to their /64 prefix.", "ratelimit.CreationRateLimitFilter (OncePerRequestFilter): applies only to POST /api/links. When the bucket is empty it writes a 429 problem+json response with Retry-After and increments ratelimit.rejected.", "ratelimit.ClientIpResolver: returns request.getRemoteAddr(). When app.ratelimit.trust-forwarded-headers=true, config registers Spring's ForwardedHeaderFilter (equivalent to server.forward-headers-strategy=framework), so the remote address reflects X-Forwarded-For only in that mode.", "web.RequestSizeLimitFilter: rejects bodies with Content-Length above app.http.max-body-bytes (default 8192) with 413. It wraps the input stream to enforce the same limit on chunked bodies.", "web.SecurityHeadersFilter: sets X-Content-Type-Options: nosniff on all responses. For /api/** responses it also sets Referrer-Policy: no-referrer, Cache-Control: no-store, X-Frame-Options: DENY and Content-Security-Policy: default-src 'none'; frame-ancestors 'none'.", "repository.LinkRepository (interface) + JdbcLinkRepository (JdbcClient): insert, findByCode, deleteByCode (returns the affected row count).", "repository.ClickRepository (interface) + JdbcClickRepository (JdbcClient): insert, countByLinkId, countPerDaySince(linkId, fromDay), topReferrers(linkId, limit), deleteByLinkId.", "config.AppProperties (@ConfigurationProperties('app'), @Validated) with these properties: baseUrl (required, absolute http/https); ratelimit.{requestsPerMinute=10, burst=10, maxTrackedKeys=100000, idleEviction=10m, trustForwardedHeaders=false}; validation.deniedDomains=[]; http.maxBodyBytes=8192.", "config.ClockConfig (Clock.systemUTC() bean), config.WebConfig (filter registration and ordering, ForwardedHeaderFilter when trust is enabled), config.OpenApiConfig (API info).", "metrics.ShortenerMetrics: wraps a MeterRegistry and exposes these counters: shortener.links.created, shortener.redirects.served, shortener.ratelimit.rejected, shortener.clicks.record.failures. Latency comes from the built-in http.server.requests timer.", "Resources: application.yml (defaults, actuator exposure, probes, graceful shutdown, structured logging) and db/migration/V1__init.sql. Test profile application-test.yml uses an in-memory H2 database.", "Ops artifacts: Dockerfile (multi-stage build; runs on eclipse-temurin:17-jre as non-root uid 10001; VOLUME /app/data; SPRING_DATASOURCE_URL and APP_BASE_URL set via environment) and README.md (API, configuration, known limitations per NFR-11)." ],
+  "endpoints" : [ {
+    "method" : "POST",
+    "path" : "/api/links",
+    "description" : "Create a short link from JSON {url}. Returns 201 with {code, shortUrl, originalUrl, createdAt} and Location: {base-url}/api/links/{code}. Errors: 400 for invalid URL or body, 413 for a body over 8 KB, 429 with Retry-After when the per-IP limit is exceeded, 415 for a non-JSON content type."
+  }, {
+    "method" : "GET",
+    "path" : "/api/links/{code}",
+    "description" : "Link metadata {code, shortUrl, originalUrl, createdAt, totalClicks}. Returns 404 for unknown or malformed codes. Not rate limited."
+  }, {
+    "method" : "GET",
+    "path" : "/api/links/{code}/stats",
+    "description" : "Analytics {code, totalClicks, days, clicksPerDay:[{date,count}] ascending, topReferrers:[{host,count}] descending}. Query params: days (default 30, capped at 365) and limit (default 10, capped at 50). Returns 404 for unknown codes and 400 for days or limit below 1."
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/links/{code}",
+    "description" : "Delete the link and its click events. Returns 204, or 404 if the link is absent (including a second delete)."
+  }, {
+    "method" : "GET",
+    "path" : "/{code}",
+    "description" : "Redirect. The code must match [0-9A-Za-z]{8}. Returns 302 with Location set to the stored originalUrl, Cache-Control: no-store and an empty body, and records a click (GET only). Returns 404 problem+json for unknown, deleted or malformed codes. Not rate limited."
+  }, {
+    "method" : "GET",
+    "path" : "/actuator/health/liveness",
+    "description" : "Liveness probe (livenessState). Returns 200 UP while the application is running."
+  }, {
+    "method" : "GET",
+    "path" : "/actuator/health/readiness",
+    "description" : "Readiness probe (readinessState + db). Returns 503 DOWN when the database is unreachable."
+  }, {
+    "method" : "GET",
+    "path" : "/actuator/health",
+    "description" : "Aggregate health status without details."
+  }, {
+    "method" : "GET",
+    "path" : "/actuator/info",
+    "description" : "Build and application info."
+  }, {
+    "method" : "GET",
+    "path" : "/v3/api-docs",
+    "description" : "OpenAPI 3 description of the API, served as JSON."
+  } ],
+  "dataModel" : [ "Table link: id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY; code VARCHAR(8) NOT NULL, with CONSTRAINT uq_link_code UNIQUE(code) providing the index on code; original_url VARCHAR(2048) NOT NULL; created_at TIMESTAMP WITH TIME ZONE NOT NULL (UTC).", "Table click_event: id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY; link_id BIGINT NOT NULL REFERENCES link(id) ON DELETE CASCADE; clicked_at TIMESTAMP WITH TIME ZONE NOT NULL (UTC); clicked_day DATE NOT NULL (the UTC date, computed in Java); referrer_host VARCHAR(255) NOT NULL ('(direct)' when absent). The table has no IP, user-agent or full-referrer columns.", "Indexes: idx_click_link_time ON click_event(link_id, clicked_at); idx_click_link_day ON click_event(link_id, clicked_day); idx_click_link_ref ON click_event(link_id, referrer_host).", "Stats queries: SELECT COUNT(*) WHERE link_id=?; SELECT clicked_day, COUNT(*) WHERE link_id=? AND clicked_day >= ? GROUP BY clicked_day ORDER BY clicked_day ASC; SELECT referrer_host, COUNT(*) c WHERE link_id=? GROUP BY referrer_host ORDER BY c DESC, referrer_host ASC LIMIT ?.", "The clicksPerDay window covers [todayUtc - (days-1), todayUtc]. Only days with at least one click are returned, sorted ascending; dates are serialized as YYYY-MM-DD.", "Default datasource: jdbc:h2:file:./data/shortener;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH. It can be overridden with SPRING_DATASOURCE_URL. Tests use jdbc:h2:mem:<unique>;MODE=PostgreSQL;DB_CLOSE_DELAY=-1.", "The domain model is immutable Java records: Link(id, code, originalUrl, createdAt), ClickEvent(linkId, clickedAt, clickedDay, referrerHost), DailyCount(date, count), ReferrerCount(host, count)." ],
+  "risks" : [ "Anyone holding a code can view stats or delete the link (D-REQ-1). Codes leak through referrers, shared chats and logs. This is mitigated only by unguessable codes and must be documented in the README.", "Rate limiting is per-instance and in-memory, and its state is lost on restart. Attackers with many IPs (botnets, large IPv6 ranges beyond /64) can still mass-create links. The Caffeine size bound means LRU eviction can reset buckets under key floods.", "Hostnames that resolve via DNS to internal IPs are not blocked (AMB-6). The server never fetches destinations, so this is a phishing or intranet-pivot risk for visitors, not SSRF. It must be documented.", "The service can be abused for phishing or malware redirection, and there is no URL reputation check (out of scope). The FR-13 denylist is the only mitigation, and the domain could be blocklisted.", "Embedded file-based H2 limits deployment to a single instance. Write contention from synchronous click inserts at high redirect rates could threaten the 50 ms p95 target (NFR-8), so this needs a load-test check. Disk usage grows without bound because click events are retained indefinitely.", "The H2 PostgreSQL mode is not 100% PostgreSQL. SQL must stay within the common subset (identity columns, LIMIT, TIMESTAMP WITH TIME ZONE), which should be verified when migrating.", "With only health and info exposed (NFR-7), Micrometer metrics are not scrapeable over HTTP. An operator must either add a push registry or expose prometheus on a separate management port in a later change.", "Behind a proxy without trust-forwarded-headers=true, all clients share the proxy IP and hit the limit together. If trust is enabled without a proxy, clients can spoof their IP. Operators must configure this correctly.", "Requiring printable-ASCII URLs rejects raw IDN or Unicode URLs, so clients must encode them first. This could surprise users and must be documented in the OpenAPI description and README.", "Link-preview bots that fetch with GET will inflate click counts, and unique-visitor or bot filtering is out of scope.", "The springdoc and Spring Boot 3.4 structured logging versions must be compatible. Pin versions in the Maven BOM/properties.", "Changing app.base-url later does not re-validate existing links that point to the new own host." ],
+  "decisions" : [ {
+    "id" : "D-DES-1",
+    "statement" : "Use a classic layered design (controller, service, domain, repository, config) with Spring JDBC JdbcClient implementations behind LinkRepository and ClickRepository interfaces, and Flyway V1 in PostgreSQL-compatible SQL.",
+    "rationale" : "D-REQ-2 requires repository interfaces with portable SQL. JdbcClient keeps the SQL explicit and PostgreSQL-compatible, and the repositories can be swapped or mocked in service unit tests.",
+    "alternatives" : [ "Spring Data JPA/Hibernate: heavier and less explicit for aggregate queries.", "Spring Data JDBC: adds aggregate mapping conventions with little benefit for two tables." ],
+    "assumption" : false,
+    "confidence" : 0.9
+  }, {
+    "id" : "D-DES-2",
+    "statement" : "Do not use Spring Security. Implement security headers, request-size limiting and creation rate limiting as ordered servlet filters. Order: ForwardedHeaderFilter (only when trusted), RequestSizeLimitFilter, SecurityHeadersFilter, CreationRateLimitFilter.",
+    "rationale" : "With no authentication in v1, Spring Security adds no value and its defaults would complicate open endpoints. Three small filters (body size, security headers, rate limit) are explicit and easy to test.",
+    "alternatives" : [ "Spring Security: a large dependency and configuration surface (CSRF, auth chains) for a service with no authentication.", "Servlet container settings only: cannot express per-path headers or problem+json responses for 413/429." ],
+    "assumption" : false,
+    "confidence" : 0.8
+  }, {
+    "id" : "D-DES-3",
+    "statement" : "Rate limiting uses a custom TokenBucket (capacity = burst 10, refill 10 per minute) stored in a Caffeine cache with maximumSize 100000 and expireAfterAccess 10m, keyed by client IP. IPv6 clients are keyed by their /64 prefix. Retry-After is the number of seconds until the next token, rounded up and at least 1.",
+    "rationale" : "Caffeine provides bounded size and idle eviction (NFR-5) out of the box. A tiny token bucket with an injected Clock is fully deterministic in unit tests, which covers the 'accepted again after the window' requirement (AC-13) without sleeps.",
+    "alternatives" : [ "Bucket4j + Caffeine: well-proven, but adds a dependency for about 40 lines of logic.", "ConcurrentHashMap with a scheduled sweeper: memory is not bounded under a burst of new keys." ],
+    "assumption" : true,
+    "confidence" : 0.75
+  }, {
+    "id" : "D-DES-4",
+    "statement" : "The client IP defaults to the socket remote address. ForwardedHeaderFilter is registered only when app.ratelimit.trust-forwarded-headers=true.",
+    "rationale" : "AMB-5 proposed this. Without a trusted proxy, forwarded headers are attacker-controlled.",
+    "alternatives" : [ "Honor X-Forwarded-For unconditionally: clients could spoof it to bypass limits.", "Custom header parsing: duplicates Spring's ForwardedHeaderFilter." ],
+    "assumption" : true,
+    "confidence" : 0.8
+  }, {
+    "id" : "D-DES-5",
+    "statement" : "UrlValidator never performs DNS lookups and applies these checks in order: 1. Trim the input, then reject it if blank, longer than 2048 characters, or containing characters outside printable ASCII (0x21-0x7E). Clients must punycode or percent-encode. 2. Parse with java.net.URI and require an absolute URI with scheme http or https (case-insensitive), a non-null host and a null userinfo. 3. Normalize the host to lowercase and strip a trailing dot. 4. Reject 'localhost', '*.localhost', the host of app.base-url, and denylisted domains (exact or subdomain match). 5. Reject IPv4 literals, including WHATWG numeric forms (decimal, hex, octal, shortened forms like 127.1). This applies whenever the last label is numeric or 0x-hex. 6. Reject bracketed IPv6 literals. Literal parsing uses a regex and parser that never touch DNS, and the resulting address is rejected if it is loopback, site-local/private (RFC1918), link-local (169.254/16, fe80::/10), any-local/unspecified, IPv6 ULA fc00::/7, or an IPv4-mapped IPv6 address embedding any of these.",
+    "rationale" : "Browsers interpret numeric host forms as IPv4 addresses, so naive dotted-quad checks can be bypassed. Restricting input to printable ASCII guarantees a safe Location header (no CR/LF) and an exact round-trip.",
+    "alternatives" : [ "InetAddress.getByName on arbitrary hosts: triggers DNS resolution, which is forbidden by AMB-6.", "Accept non-ASCII and IDN URLs and re-encode them: storing a different string breaks the 'Location equals stored URL' requirement and complicates header safety." ],
+    "assumption" : true,
+    "confidence" : 0.75
+  }, {
+    "id" : "D-DES-6",
+    "statement" : "Codes are 8 characters drawn with SecureRandom.nextInt(62), which is unbiased. Inserts rely on uq_link_code, and a DuplicateKeyException triggers a retry with a fresh code, at most 5 attempts, followed by a 500 error. A reserved-code set (at least 'actuator') is excluded.",
+    "rationale" : "Satisfies NFR-2 (about 47.6 bits of entropy) and AC-17. The unique constraint is the source of truth for uniqueness. 'actuator' is a valid 8-character base62 code that would collide with the actuator base path.",
+    "alternatives" : [ "Encode an auto-increment ID: enumerable.", "Pre-check existence with SELECT before INSERT: racy and slower." ],
+    "assumption" : false,
+    "confidence" : 0.9
+  }, {
+    "id" : "D-DES-7",
+    "statement" : "The redirect is mapped at GET /{code:[0-9A-Za-z]{8}} on the root path. API endpoints also return 404 for codes that do not match the pattern, without querying the database.",
+    "rationale" : "The regex mapping makes malformed codes fall through to NoResourceFoundException (404 problem+json). Actuator's handler mapping has higher precedence, but the reserved-code exclusion removes any ambiguity.",
+    "alternatives" : [ "Map /{code} without a pattern: would swallow other single-segment paths and produce redirect attempts for junk input.", "Return 400 for malformed codes: FR-3 explicitly requires 404." ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-DES-8",
+    "statement" : "Each click persists a clicked_day DATE column computed in Java with ZoneOffset.UTC from an injected Clock, alongside clicked_at.",
+    "rationale" : "Gives deterministic, portable per-day aggregation regardless of the JVM or database time zone. It is testable with a fixed Clock across a midnight boundary (AC-8).",
+    "alternatives" : [ "Group by CAST(clicked_at AS DATE): depends on the database or session time zone and differs between H2 and PostgreSQL.", "Aggregate in Java: does not scale for links with many clicks." ],
+    "assumption" : true,
+    "confidence" : 0.8
+  }, {
+    "id" : "D-DES-9",
+    "statement" : "clicksPerDay is returned as an ascending array of {date, count} containing only days with clicks. Out-of-range 'days' and 'limit' values are clamped to their caps (365 and 50). Values below 1 or non-numeric values return 400.",
+    "rationale" : "An array makes the ascending order explicit, as AC-8 requires.",
+    "alternatives" : [ "A JSON object keyed by date: matches the 'date to count' wording but has no guaranteed ordering semantics for clients.", "Zero-filling empty days: inflates the payload up to 365 entries; can be added later." ],
+    "assumption" : true,
+    "confidence" : 0.65
+  }, {
+    "id" : "D-DES-10",
+    "statement" : "Click recording happens synchronously after the link lookup, in its own short transaction, and only for GET requests. Any failure is caught, logged at WARN (code and exception class only) and counted, and the 302 is still returned.",
+    "rationale" : "Follows D-REQ-8. Reading the link and inserting the click in separate statements keeps the redirect path simple. A delete that races the insert causes an FK violation, which is swallowed and counted.",
+    "alternatives" : [ "@Async or a queued writer: risks losing events on shutdown and adds complexity (deferred by D-REQ-8).", "Recording clicks for HEAD requests: inflates counts with link-preview bots." ],
+    "assumption" : true,
+    "confidence" : 0.7
+  }, {
+    "id" : "D-DES-11",
+    "statement" : "Delete runs in a @Transactional service method that deletes click_event rows by link_id, then deletes the link by code. The FK also has ON DELETE CASCADE as a safety net.",
+    "rationale" : "Hard delete satisfies FR-7 and AC-12. Because 302 responses carry no-store and there is no cache, deleted codes stop redirecting immediately.",
+    "alternatives" : [ "Rely only on ON DELETE CASCADE: correct, but less explicit to test.", "Soft delete: conflicts with 'deletes the link and its click events'." ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-DES-12",
+    "statement" : "Error handling and exposure configuration: Errors use Spring ProblemDetail with spring.mvc.problemdetails.enabled=true; server.error.include-stacktrace=never, include-message=never and include-exception=false. Actuator exposes only management.endpoints.web.exposure.include=health,info, with health show-details=never. Probes are enabled, and the readiness group includes readinessState and db.",
+    "rationale" : "Covers FR-10, AC-16 and AC-20 with built-in Spring 6 ProblemDetail support. A catch-all handler prevents leaking internal details.",
+    "alternatives" : [ "Hand-written JSON error bodies: duplicates the framework.", "Expose all actuator endpoints behind a network policy: violates NFR-7." ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-DES-13",
+    "statement" : "The OpenAPI description is published by springdoc-openapi-starter-webmvc-api at /v3/api-docs (JSON only, no Swagger UI).",
+    "rationale" : "Satisfies FR-12 with minimal exposure.",
+    "alternatives" : [ "springdoc webmvc-ui: Swagger UI adds a large static surface to an internet-facing service.", "A hand-maintained openapi.yaml: drifts from the code." ],
+    "assumption" : true,
+    "confidence" : 0.7
+  }, {
+    "id" : "D-DES-14",
+    "statement" : "Logging, shutdown and configuration settings: Logging uses Spring Boot 3.4 structured logging (logging.structured.format.console=ecs). INFO logs contain only the code and destination host, never the full URL, client IP or Referer. server.shutdown=graceful with a 20s timeout. app.base-url defaults to http://localhost:8080 and must be overridden in production via APP_BASE_URL.",
+    "rationale" : "Satisfies NFR-7 and NFR-4. Structured logging is built into Boot 3.4+.",
+    "alternatives" : [ "Logback JSON encoder library: an extra dependency.", "Plain text logs: weaker for production log pipelines." ],
+    "assumption" : true,
+    "confidence" : 0.7
+  }, {
+    "id" : "D-DES-15",
+    "statement" : "Location on 201 is the absolute URL {app.base-url}/api/links/{code}. shortUrl is {app.base-url}/{code}, with any trailing slash removed from the base URL.",
+    "rationale" : "This matches the AC-1 wording ('pointing to /api/links/{code}') while giving clients an absolute URL.",
+    "alternatives" : [ "Mark this NON_BLOCKING ambiguity as resolved by including zero-click days." ],
+    "assumption" : true,
+    "confidence" : 0.6
+  }, {
+    "id" : "D-DES-16",
+    "statement" : "Testing strategy: Unit tests cover UrlValidator (parameterized over all AC-2/3/4 cases plus numeric-IPv4 and mapped-IPv6 bypasses), ShortCodeGenerator, ReferrerNormalizer, TokenBucket (fake Clock) and the services (mocked repositories). *IT tests use @SpringBootTest with MockMvc and in-memory H2, and include a restart test that boots the context twice against a temp-dir file database. JaCoCo enforces at least 80% line coverage on the service and domain packages during mvn verify.",
+    "rationale" : "Satisfies NFR-6, AC-18 and AC-19 deterministically.",
+    "alternatives" : [ "Integration tests only: slow, and harder to reach 80% branch-level confidence in validator edge cases." ],
+    "assumption" : false,
+    "confidence" : 0.85
+  } ]
+}

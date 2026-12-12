@@ -67,6 +67,10 @@ export ANTHROPIC_API_KEY=...       # never put the key in a file in this repo
 Every model call goes through structured outputs (the artifact records are the JSON schema), is logged with
 tokens and latency, and is labeled in the report as live or replay.
 
+A recorded live run of the greenfield scenario, including a policy-driven safe-stop and model refusals
+handled by fallback, rollback and escalation, is described in [docs/SCENARIOS.md](docs/SCENARIOS.md#live-run-against-claude)
+and kept in `examples/greenfield-live/`.
+
 ## Commands
 
 | Command | Purpose |

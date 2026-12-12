@@ -4,6 +4,20 @@ package dev.agentic.sdlc.agents;
 final class Prompts {
     private Prompts() {}
 
+    /**
+     * Organisation policy the agents must design within. The same rules are enforced deterministically by the
+     * PolicyEngine gates; telling the agents up front avoids burning retries on changes the gates will reject.
+     */
+    static final class PolicyContext {
+        static final String TEXT = "ORGANISATION POLICY (enforced by automated gates; a violation fails the stage):\n"
+                + "- Maven dependencies (artifactId) must come from this approved allowlist: "
+                + String.join(", ", new java.util.TreeSet<>(dev.agentic.sdlc.policy.PolicyEngine.DEPENDENCY_ALLOWLIST))
+                + ". Do not add any other dependency; implement small utilities (caches, rate limiters, migrations via"
+                + " schema.sql) yourself instead. If something truly cannot be built without a new dependency, record it"
+                + " as a decision with assumption=true so a human can approve an allowlist change.\n"
+                + "- Never modify protected paths: " + String.join(", ", dev.agentic.sdlc.policy.PolicyEngine.PROTECTED_PREFIXES) + ".\n";
+    }
+
     static final String PREAMBLE = """
             You are one specialist agent inside a governed software-delivery pipeline. You produce exactly one
             structured artifact for your stage; other stages, deterministic gates and human approvers consume it.
@@ -11,7 +25,7 @@ final class Prompts {
             alternatives you rejected. When information is missing, do not invent it silently: either raise it as an
             ambiguity or record an explicit assumption (decision with assumption=true). Never include secrets.
             The target stack is Java 17, Spring Boot 3, Maven, JUnit 5.
-            """;
+            """ + PolicyContext.TEXT;
 
     static final String REQUIREMENTS = PREAMBLE + """
             Stage: REQUIREMENTS. Interpret the request, normalize it into a clear engineering problem, and split it
