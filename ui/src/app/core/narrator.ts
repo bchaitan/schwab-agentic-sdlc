@@ -1,0 +1,170 @@
+import { RunEvent, StageStatus } from './models';
+import { EDGES, STAGE_BY_NAME, stageLabel, shortType } from './sdlc-meta';
+
+export type Tone = 'info' | 'ok' | 'warn' | 'bad' | 'human' | 'handoff';
+
+export interface Narration {
+  seq: number;
+  ts: number;
+  type: string;
+  stage: string | null;
+  tone: Tone;
+  title: string;
+  text: string;
+  detail?: string[];
+}
+
+/** A visual effect the graph should play for an event. */
+export interface Effect {
+  kind: 'handoff' | 'feedback' | 'pulse';
+  from?: string;
+  to?: string;
+  stage?: string;
+  label?: string;
+}
+
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
+const short = (s: string, n = 160) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+/** Applies one event to the stage-status map (used for replay; live runs also get authoritative status from the API). */
+export function applyEvent(status: Record<string, StageStatus>, e: RunEvent): Record<string, StageStatus> {
+  const s = { ...status };
+  const st = e.stage ?? '';
+  switch (e.type) {
+    case 'STAGE_STARTED': s[st] = e.payload?.attempt > 1 ? 'RETRYING' : 'RUNNING'; break;
+    case 'STAGE_OUTPUT': s[st] = 'SUCCEEDED'; break;
+    case 'APPROVAL_REQUESTED': s[st] = 'AWAITING_APPROVAL'; break;
+    case 'APPROVAL_GRANTED': s[st] = 'SUCCEEDED'; break;
+    case 'APPROVAL_REJECTED': s[st] = 'RETRYING'; break;
+    case 'STAGE_SKIPPED': s[st] = 'SKIPPED'; break;
+    case 'CLARIFICATION_REQUESTED': s[st] = 'AWAITING_INPUT'; break;
+    case 'CLARIFICATION_ANSWERED': s[st] = 'PENDING'; break;
+    case 'REQUIREMENT_AMENDED': s['requirements'] = 'STALE'; break;
+    case 'GATE_FAILED': s[st] = 'RETRYING'; break;
+    case 'STAGE_ERROR': s[st] = 'RETRYING'; break;
+    case 'STAGE_FAILED': s[st] = 'FAILED'; break;
+    case 'STAGE_HALTED': s[st] = 'HALTED'; break;
+    case 'HUMAN_RETRY': s[st] = 'PENDING'; break;
+    case 'FEEDBACK_LOOP': s[st] = 'RETRYING'; if (e.payload?.from) s[e.payload.from] = 'PENDING'; break;
+    case 'REPLANNED':
+      for (const x of list(e.payload?.invalidated)) s[x] = 'STALE';
+      break;
+  }
+  return s;
+}
+
+export function effectsFor(e: RunEvent): Effect[] {
+  const st = e.stage ?? '';
+  switch (e.type) {
+    case 'STAGE_OUTPUT':
+      return EDGES.filter((x) => x.from === st).map((x) => ({ kind: 'handoff' as const, from: x.from, to: x.to, label: shortType(st) }));
+    case 'STAGE_SKIPPED':
+      return EDGES.filter((x) => x.from === st).map((x) => ({ kind: 'handoff' as const, from: x.from, to: x.to, label: 'skipped' }));
+    case 'FEEDBACK_LOOP':
+      return [{ kind: 'feedback', from: e.payload?.from, to: st, label: 'failures' }];
+    case 'APPROVAL_REQUESTED':
+    case 'APPROVAL_GRANTED':
+    case 'APPROVAL_REJECTED':
+    case 'CLARIFICATION_REQUESTED':
+    case 'CLARIFICATION_ANSWERED':
+    case 'ROLLBACK':
+    case 'GATE_FAILED':
+      return [{ kind: 'pulse', stage: st }];
+    default:
+      return [];
+  }
+}
+
+/** Plain-English explanation of an event, for presenting to a non-technical audience. */
+export function narrate(e: RunEvent): Narration {
+  const p = e.payload ?? {};
+  const who = stageLabel(e.stage);
+  const base = { seq: e.seq, ts: e.ts, type: e.type, stage: e.stage };
+  switch (e.type) {
+    case 'RUN_CREATED':
+      return { ...base, tone: 'info', title: 'Run created',
+        text: `Scenario "${p.scenario}" (${p.type}) in ${p.mode === 'fixture' ? 'replay' : p.mode} mode. The orchestrator seeded a git workspace (base commit ${String(p.baseCommit ?? '').slice(0, 7)}) and loaded the 9-stage dependency graph.`,
+        detail: [`Model providers in fallback order: ${list(p.providers).join(' → ') || 'n/a'}`, `Auto-approve ceiling: ${p.autoApprove}`] };
+    case 'RUN_EXECUTING':
+      return { ...base, tone: 'info', title: 'Orchestrator scheduling', text: 'The scheduler starts every stage whose dependencies are satisfied, in parallel where the graph allows.' };
+    case 'STAGE_STARTED':
+      return { ...base, tone: p.attempt > 1 ? 'warn' : 'info', title: `${who} started${p.attempt > 1 ? ` (attempt ${p.attempt})` : ''}`,
+        text: p.feedback
+          ? `${who} runs again. This time its input includes feedback describing what went wrong last time.`
+          : `${who} receives the artifacts from the stages it depends on and starts work. ${STAGE_BY_NAME[e.stage ?? '']?.mission ?? ''}` };
+    case 'TASK_COMPLETED':
+      return { ...base, tone: 'info', title: `Task ${p.task} implemented`,
+        text: `The Software Engineer finished plan task ${p.task}${p.provider ? ` (served by ${p.provider})` : ''} and wrote ${list(p.files).length} file(s) into the workspace.`,
+        detail: list(p.files).slice(0, 8) };
+    case 'STAGE_OUTPUT':
+      return { ...base, tone: 'handoff', title: `${who} handed over its ${shortType(e.stage ?? '')}`,
+        text: `The output passed its exit gate. It is stored as an immutable, content-hashed artifact (${String(p.artifact ?? '').slice(0, 12)}) and handed to the next agents. Risk assessed: ${p.risk}.${p.checkpoint ? ` Code checkpoint committed: ${String(p.checkpoint).slice(0, 7)}.` : ''}`,
+        detail: [`Produced by: ${p.provenance}`, ...list(p.riskReasons).map((r) => `Risk reason: ${r}`)] };
+    case 'STAGE_SKIPPED':
+      return { ...base, tone: 'info', title: `${who} skipped`, text: `${p.reason}. The graph continues without it.` };
+    case 'GATE_FAILED':
+      return { ...base, tone: 'bad', title: `${who}'s output failed its gate`,
+        text: 'An automated check rejected the output, so it will not be passed on. The reasons become feedback for the next attempt.',
+        detail: list(p.reasons).slice(0, 6).map((r) => short(r)) };
+    case 'STAGE_ERROR':
+      return { ...base, tone: 'bad', title: `${who} hit an error`, text: short(String(p.error ?? ''), 300) };
+    case 'ROLLBACK':
+      return { ...base, tone: 'warn', title: 'Rollback',
+        text: `The workspace was reset from ${String(p.from ?? '').slice(0, 7)} to the last good checkpoint ${String(p.to ?? '').slice(0, 7)} (${p.reason}). No half-finished change survives.` };
+    case 'FEEDBACK_LOOP':
+      return { ...base, tone: 'warn', title: `Feedback loop: ${stageLabel(p.from)} → ${who}`,
+        text: `${stageLabel(p.from)} found problems, so the orchestrator sends the work back to ${who} with the exact failures attached. Downstream results are invalidated and will be recomputed.`,
+        detail: list(p.reasons).slice(0, 5).map((r) => short(r)) };
+    case 'APPROVAL_REQUESTED':
+      return { ...base, tone: 'human', title: `Human approval needed: ${who}`,
+        text: `Risk is ${p.risk}, which is above the auto-approval ceiling, so the run pauses here. Nothing downstream starts until a person approves or rejects.`,
+        detail: list(p.reasons).map((r) => short(r)) };
+    case 'APPROVAL_GRANTED':
+      return { ...base, tone: 'human', title: `Approved by ${p.approver}`, text: `${who}'s output was approved${p.note ? `: "${p.note}"` : ''}. The approval is recorded in the audit trail.` };
+    case 'APPROVAL_REJECTED':
+      return { ...base, tone: 'human', title: `Rejected by ${p.approver}`, text: `The reviewer sent ${who} back with feedback: "${p.note}". The agent re-runs with this note.` };
+    case 'CLARIFICATION_REQUESTED':
+      return { ...base, tone: 'human', title: 'Clarification needed',
+        text: 'The Requirements Analyst found a question where a wrong guess would be costly. The run pauses rather than inventing an answer.',
+        detail: list(p.questions).map((q) => short(q, 240)) };
+    case 'CLARIFICATION_ANSWERED':
+      return { ...base, tone: 'human', title: 'Clarification answered',
+        text: 'The human answer is attached to the requirement and the Requirements Analyst re-derives the spec.',
+        detail: Object.entries(p.answers ?? {}).map(([k, v]) => `${k}: ${short(String(v), 200)}`) };
+    case 'REQUIREMENT_AMENDED':
+      return { ...base, tone: 'human', title: 'Requirement changed mid-run', text: 'A reviewer changed the requirement. The orchestrator will re-plan only what is affected.', detail: [short(String(p.requirement ?? ''), 300)] };
+    case 'REPLANNED':
+      return { ...base, tone: 'warn', title: 'Dynamic re-plan',
+        text: `${who}'s artifact changed (content hash ${String(p.oldArtifact ?? '').slice(0, 8)} → ${String(p.newArtifact ?? '').slice(0, 8)}), so only the stages that depend on it are marked stale and recomputed: ${list(p.invalidated).map(stageLabel).join(', ') || 'none'}.` };
+    case 'LLM_CALL_FAILED':
+      return { ...base, tone: 'warn', title: 'Model call failed', text: `${p.provider}: ${short(String(p.message ?? ''), 220)} (${p.kind})` };
+    case 'LLM_FALLBACK_USED':
+      return { ...base, tone: 'warn', title: 'Fallback model used', text: `The primary model failed (${short(String(p.primaryError ?? ''), 120)}), so the request was served by ${p.servedBy}.` };
+    case 'STAGE_FAILED':
+      return { ...base, tone: 'bad', title: `${who} failed: escalated to a human`,
+        text: 'The retry budget is exhausted. The workspace is back at the last good checkpoint and the run stops safely until a person intervenes.',
+        detail: list(p.reasons).slice(0, 5).map((r) => short(r)).concat(p.reason ? [String(p.reason)] : []) };
+    case 'STAGE_HALTED':
+      return { ...base, tone: 'warn', title: `${who} halted`, text: `Safe-stop: ${p.reason}` };
+    case 'SAFE_STOP_REQUESTED':
+      return { ...base, tone: 'warn', title: 'Safe-stop requested', text: `${p.reason}. Running stages stop at the next safe point and roll back.` };
+    case 'HUMAN_RETRY':
+      return { ...base, tone: 'human', title: `Retry granted by ${p.by}`, text: `A fresh retry budget for ${who}.${p.note ? ` Note to the agent: "${short(String(p.note), 200)}"` : ''}` };
+    case 'BUDGET_EXCEEDED':
+      return { ...base, tone: 'bad', title: 'Budget exceeded', text: String(p.budget ?? '') };
+    case 'RELEASE_TAGGED':
+      return { ...base, tone: 'ok', title: 'Release tagged', text: `Git tag ${p.tag} on commit ${String(p.commit ?? '').slice(0, 7)}.` };
+    case 'RUN_AWAITING_HUMAN':
+      return { ...base, tone: 'human', title: 'Waiting for a human', text: 'The run is paused at a checkpoint. Its full state is saved, so it can resume later, even after a restart.' };
+    case 'RUN_COMPLETED':
+      return { ...base, tone: 'ok', title: 'Run completed', text: 'Every stage succeeded and the release was signed off. The code, tests, docs, report and audit trail are ready for review.' };
+    case 'RUN_FAILED':
+      return { ...base, tone: 'bad', title: 'Run stopped for human intervention', text: 'A stage exhausted its retries. Nothing unapproved was left in the workspace.' };
+    case 'RUN_HALTED':
+      return { ...base, tone: 'warn', title: 'Run halted', text: 'Stopped safely; it can be resumed.' };
+    case 'ORCHESTRATOR_ERROR':
+      return { ...base, tone: 'bad', title: 'Orchestrator error', text: String(p.error ?? '') };
+    default:
+      return { ...base, tone: 'info', title: e.type, text: short(JSON.stringify(p), 200) };
+  }
+}

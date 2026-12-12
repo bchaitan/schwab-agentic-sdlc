@@ -77,6 +77,14 @@ public final class Json {
         }
     }
 
+    public static com.fasterxml.jackson.databind.JsonNode readTree(String json) {
+        try {
+            return json == null ? MAPPER.nullNode() : MAPPER.readTree(json);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("invalid JSON: " + e.getMessage(), e);
+        }
+    }
+
     public static ObjectMapper mapper() {
         return MAPPER;
     }

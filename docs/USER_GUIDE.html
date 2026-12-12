@@ -104,6 +104,7 @@
     <li><a href="#get">3. Get the code</a></li>
     <li><a href="#build">4. Build and verify</a></li>
     <li><a href="#demo">5. Run the full demo</a></li>
+    <li><a href="#console">5a. Web console (live demo UI)</a></li>
     <li><a href="#walk">6. Step-by-step walkthroughs</a>
       <ol>
         <li><a href="#walk-green">6.1 Greenfield</a></li>
@@ -253,7 +254,7 @@ The folder that contains <code>pom.xml</code>, <code>sdlc</code> and <code>demo.
   <li><b>Run the orchestrator's test suite</b> (first run downloads Maven and libraries; allow 2–5 minutes):
 <pre><code>./mvnw test</code></pre>
     Expected ending:
-<pre class="out"><code>[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0
+<pre class="out"><code>[INFO] Tests run: 23, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS</code></pre></li>
   <li><b>Build the command-line tool</b> (<code>target/sdlc.jar</code>):
 <pre><code>./mvnw -q package -DskipTests</code></pre>
@@ -293,6 +294,45 @@ Reports:
   runs/brownfield-…/REPORT.md
   runs/ambiguous-…/REPORT.md</code></pre>
 <p>Next, read one of the reports (<a href="#review">section 7</a>) or step through a scenario yourself (<a href="#walk">section 6</a>).</p>
+
+<!-- ================================================================== -->
+<h2 id="console">5a. Web console (live demo UI)</h2>
+<p>An Angular web console is bundled inside the jar. It explains the system step by step and animates the agents as they
+hand artifacts to each other. It is built for presenting to stakeholders.</p>
+<ol class="steps">
+  <li><b>Start it</b> from the project folder (leave the terminal open):
+<pre><code>./sdlc serve</code></pre>
+<pre class="out"><code>Agentic SDLC console: http://localhost:8090/</code></pre></li>
+  <li><b>Open</b> <a href="http://localhost:8090/">http://localhost:8090</a> in Chrome, Safari or Edge. Use
+    <code>./sdlc serve --port 9000</code> if 8090 is taken. The server only listens on your own machine (localhost).</li>
+  <li><b>Follow the five tabs</b> left to right:
+    <table>
+      <tr><th>Tab</th><th>What it shows</th></tr>
+      <tr><td>1 Overview</td><td>The problem and approach in five steps, what makes it governed, and a suggested 10-minute demo script</td></tr>
+      <tr><td>2 Build &amp; run</td><td>An interactive step-by-step setup guide (macOS, Windows, Linux) with copy buttons</td></tr>
+      <tr><td>3 Agents</td><td>The nine agents (role, inputs, output, gate, approval policy, a real example output) and a <i>handoff explorer</i> showing exactly what each agent passes to the next</td></tr>
+      <tr><td>4 Live pipeline</td><td>The animated agent graph: artifacts travel along the edges, a narrator explains each event in plain English, and an inspector shows what the selected agent received and handed over</td></tr>
+      <tr><td>5 Results</td><td>Metrics, decision lineage, approvals, the hash-chained audit trail (with a <i>Verify</i> button), generated code history and the full engineering report</td></tr>
+    </table></li>
+</ol>
+<h3>Two ways to use the Live pipeline tab</h3>
+<div class="grid2">
+  <div class="card"><h4>Recorded runs <span class="pill ok">safest for meetings</span></h4>
+    Replays real runs (greenfield, brownfield, ambiguous, and the live Claude run). Playback pauses at every human step
+    (approval, clarification, requirement change) and you click to perform it. Play, pause, step, restart, jump to end and speed controls are on the toolbar.
+    This also works without the backend.</div>
+  <div class="card"><h4>Run it live <span class="pill warn">real execution</span></h4>
+    Starts a real run on your machine. Agents work, Maven builds and tests the generated code, and the run pauses for <b>you</b>
+    at checkpoints: approve, reject with feedback, answer clarifying questions, amend the requirement, safe-stop, resume, or retry after a failure.
+    Choose <i>Reference replay</i> (no key, about 1 minute) or <i>Claude</i> (needs <code>ANTHROPIC_API_KEY</code> exported before <code>./sdlc serve</code>).</div>
+</div>
+<div class="tip"><b>Ambiguous scenario, run live in replay mode</b>
+At the Delivery Planner approval, use <i>Amend requirement</i> (it is pre-filled) rather than Approve. The replay data for this scenario
+was recorded for that path; approving without amending ends with tests failing and a safe escalation. That is a useful failure demo too.</div>
+<div class="note"><b>Changing the UI</b>
+The UI source is in <code>ui/</code> (Angular 22). Edit it, then rebuild with Node 20+:
+<code>cd ui &amp;&amp; npm install &amp;&amp; npm run build:console &amp;&amp; cd .. &amp;&amp; ./mvnw -q package -DskipTests</code>.
+For live reloading, run <code>./sdlc serve</code> and <code>cd ui &amp;&amp; npm start</code>, then open <code>http://localhost:4200</code>.</div>
 
 <!-- ================================================================== -->
 <h2 id="walk">6. Step-by-step walkthroughs</h2>
@@ -576,6 +616,7 @@ decision without continuing the run yet.</p>
   <tr><td><code>lineage</code></td><td><code>&lt;run&gt;</code></td><td>Decision lineage</td></tr>
   <tr><td><code>metrics</code></td><td><code>[run]</code></td><td>Reliability metrics for one run or all runs</td></tr>
   <tr><td><code>graph</code></td><td></td><td>Print the stage graph (Mermaid)</td></tr>
+  <tr><td><code>serve</code></td><td><code>--port 8090</code> · <code>--ui-dir DIR</code></td><td>Start the web console and REST API</td></tr>
 </table>
 <p>Global option: <code>--home DIR</code> (or the <code>SDLC_HOME</code> environment variable) sets the folder that
 contains <code>scenarios/</code> and <code>runs/</code>. The <code>./sdlc</code> launcher sets it to the project folder.</p>
@@ -613,6 +654,8 @@ responses (LOW). Protected paths that agents may not modify: <code>.github/</cod
   <tr><td><code>permission denied: ./sdlc</code></td><td><code>chmod +x sdlc demo.sh mvnw</code></td></tr>
   <tr><td>Maven download fails, or <code>Could not transfer artifact</code></td>
       <td>First run needs internet access to Maven Central. Behind a corporate proxy, configure it in <code>~/.m2/settings.xml</code>. Retry; downloads are cached.</td></tr>
+  <tr><td>Console shows "offline: recorded runs"</td><td>The backend is not running or is on another port. Start <code>./sdlc serve</code> and reload the page.</td></tr>
+  <tr><td>Port 8090 in use (console)</td><td><code>./sdlc serve --port 9000</code></td></tr>
   <tr><td>Port 8080 already in use</td><td>Stop the other process, or run with <code>-Dspring-boot.run.arguments=--server.port=8081</code>.</td></tr>
   <tr><td>An approve, reject or retry command is refused</td><td>The stage is not in the state the command expects. Check what the run is waiting for: <code>./sdlc status &lt;run&gt;</code>. The output lists the exact next command.</td></tr>
   <tr><td>Run is <span class="pill bad">FAILED</span></td>
@@ -646,7 +689,8 @@ src/main/java/dev/agentic/sdlc/
   workspace/           git checkpoints, rollback, path sandbox
   report/              REPORT.md and metrics
   cli/                 command-line interface
-src/test/java/         20 orchestrator tests
+src/test/java/         23 orchestrator and API tests
+ui/                    Angular web console source (built copy in src/main/resources/ui)
 scenarios/             greenfield, brownfield, ambiguous (requirement, seed code, replay fixtures)
 docs/                  ARCHITECTURE.md, ENGINEERING_SUMMARY.md, SCENARIOS.md, USER_GUIDE.html
 examples/              sample reports from each scenario and the live runs</code></pre>

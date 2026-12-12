@@ -251,3 +251,16 @@ it. `--auto-approve all` exists for unattended demos and is recorded as `auto-ap
 * The policy engine is heuristic; production would add Semgrep/CodeQL, dependency (SCA) and licence scanning.
 * Replay fixtures are curated reference outputs, not recordings of the live model; live runs produce different
   (and non-deterministic) code, which is exactly why the gates and tests exist.
+
+## Web console
+
+`sdlc serve` starts `server/ApiServer`, a small REST API on the JDK's built-in HTTP server, bound to localhost.
+It uses the same `RunStore` and `Orchestrator` as the CLI, so a run started in the browser can be inspected or
+approved from the terminal and the other way round. Each run executes on a background thread; the browser polls
+`/api/runs/{id}` (state, pending approvals and questions) and `/api/runs/{id}/events?after=N` (the audit events), and
+drives checkpoints through `POST /api/runs/{id}/approve | reject | clarify | amend | stop | resume | retry`.
+
+The Angular UI (`ui/`, built into `src/main/resources/ui/`) derives the animation from the same audit events: a
+`STAGE_OUTPUT` event becomes an artifact travelling along the graph edges to the dependent agents, `FEEDBACK_LOOP`
+travels back along the feedback edge, and approvals and clarifications open a decision panel. Recorded runs exported
+from the API are bundled as JSON, so the console can replay them without the backend.

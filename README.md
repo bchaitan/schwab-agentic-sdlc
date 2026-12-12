@@ -52,6 +52,17 @@ Each run produces:
   approvals, decision lineage, timeline and reliability metrics
 * `runs/<run-id>/artifacts/*.json`: every stage's typed output
 
+### Web console (for live demos)
+
+```bash
+./sdlc serve                       # then open http://localhost:8090
+```
+
+An Angular console bundled in the jar: an overview and demo script, a step-by-step setup guide, the nine agents and a
+handoff explorer showing what each agent passes to the next, an animated live pipeline (replay recorded runs, or start a
+real run and approve, reject, clarify and amend from the browser), and a results view with metrics, decision lineage,
+approvals, audit-chain verification and the engineering report. Source in `ui/`; see the user guide, section 5a.
+
 ### Live mode (Claude)
 
 ```bash
@@ -85,6 +96,7 @@ and kept in `examples/greenfield-live/`.
 | `stop <run>` / `resume <run>` | safe-stop at the next safe point (with rollback) and continue later |
 | `retry <run> <stage> --by <name>` | escalation: fresh retry budget for a FAILED stage after a human fix |
 | `report <run>` · `audit [run] [--verify-only]` · `lineage <run>` · `metrics [run]` · `graph` | review and observability |
+| `serve [--port 8090]` | web console and REST API |
 
 ## Repository layout
 
@@ -99,17 +111,19 @@ src/main/java/dev/agentic/sdlc/
   store/       RunStore (SQLite: state, artifacts, decisions, approvals, hash-chained audit, LLM calls)
   workspace/   Workspace (git checkpoints, rollback, path sandbox)
   report/      RunReport (REPORT.md), Metrics
-  cli/         SdlcCli (picocli)
+  cli/         SdlcCli (picocli), ServeCommand
+  server/      ApiServer (REST API + static hosting of the web console)
 src/test/java/ orchestrator unit tests (fake agents) for graph, gates, policy and the control plane
 scenarios/     greenfield | brownfield (seed = legacy code with bug #42) | ambiguous (seed = v1)
                each with scenario.yaml and fixtures/ (reference replay outputs)
+ui/           Angular web console (built copy bundled in src/main/resources/ui)
 docs/          ARCHITECTURE.md, ENGINEERING_SUMMARY.md, SCENARIOS.md, USER_GUIDE.html
 examples/      reports and artifacts from the three scenario runs
 ```
 
 ## Testing approach
 
-* **Orchestrator** (`./mvnw test`, 20 tests): the control plane is tested with deterministic fake agents on a
+* **Orchestrator** (`./mvnw test`, 23 tests including the web API): the control plane is tested with deterministic fake agents on a
   small graph: parallel branches actually overlap (latch), transient errors are retried with feedback, a failing
   verification feeds back to the mutating stage with rollback, exhausted budgets fail safely and restore the last
   good workspace, approvals pause/resume and rejections carry feedback, amendments re-plan only the affected

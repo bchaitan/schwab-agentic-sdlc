@@ -23,7 +23,7 @@ import java.util.concurrent.Callable;
         subcommands = {SdlcCli.Run.class, SdlcCli.Resume.class, SdlcCli.Status.class, SdlcCli.Approve.class,
                 SdlcCli.Reject.class, SdlcCli.Retry.class, SdlcCli.Clarify.class, SdlcCli.Amend.class, SdlcCli.Stop.class,
                 SdlcCli.Report.class, SdlcCli.Audit.class, SdlcCli.Lineage.class, SdlcCli.MetricsCmd.class,
-                SdlcCli.Graph.class})
+                SdlcCli.Graph.class, ServeCommand.class})
 public final class SdlcCli implements Callable<Integer> {
 
     @Option(names = "--home", description = "Project root containing scenarios/ and runs/ (default: current dir or $SDLC_HOME)")
@@ -51,7 +51,7 @@ public final class SdlcCli implements Callable<Integer> {
         return new RunStore(home().resolve("runs").resolve("sdlc.db"));
     }
 
-    static Map<String, Agent> agents() {
+    public static Map<String, Agent> agents() {
         Map<String, Agent> m = new LinkedHashMap<>();
         for (Agent a : List.of(new LlmAgents.RequirementsAgent(), new LlmAgents.ImpactAnalysisAgent(), new LlmAgents.DesignAgent(),
                 new LlmAgents.PlannerAgent(), new ImplementationAgent(), new DeterministicAgents.TestAgent(),
@@ -61,7 +61,7 @@ public final class SdlcCli implements Callable<Integer> {
         return m;
     }
 
-    static List<LlmProvider> providers(String mode, Path fixtures) {
+    public static List<LlmProvider> providers(String mode, Path fixtures) {
         return switch (mode) {
             case "fixture" -> List.of(new FixtureProvider(fixtures));
             case "claude" -> List.of(new ClaudeProvider("claude-opus-5-5"), new ClaudeProvider("claude-sonnet-5-5"));

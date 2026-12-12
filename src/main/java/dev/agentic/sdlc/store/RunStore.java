@@ -279,6 +279,20 @@ public final class RunStore implements AutoCloseable {
         }
     }
 
+    /** Raw canonical JSON of an artifact, for the web UI. */
+    public synchronized Optional<String> artifactJson(String runId, String hash) {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT body FROM artifacts WHERE run_id=? AND hash=? ORDER BY id DESC LIMIT 1")) {
+            ps.setString(1, runId);
+            ps.setString(2, hash);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getString(1)) : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public record ArtifactRow(String stage, String hash, String type, String derivedFrom, long createdAt) {}
 
     public synchronized List<ArtifactRow> artifactHistory(String runId) {
