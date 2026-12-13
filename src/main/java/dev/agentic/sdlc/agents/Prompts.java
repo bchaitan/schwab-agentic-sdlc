@@ -70,6 +70,29 @@ final class Prompts {
             exactly the constructors, methods and types declared there; do not assume methods that are not shown.
             """;
 
+    /**
+     * Repair prompt: used when a task's code failed its build/test check, or when QA traced failures back to the
+     * task. Separate from {@link #IMPLEMENT} so the model debugs the reported failures instead of redoing the task.
+     */
+    static final String FIX = PREAMBLE + """
+            Stage: IMPLEMENTATION REPAIR. Code already written for a task failed its build or tests. Your only job is
+            to make the reported failures go away. Do not re-implement the task, restructure working code or add
+            features.
+            Work in this order:
+            1. Read every entry under FAILURES TO FIX (it comes first in the message): file, line, message, and the
+               symbol/location details.
+            2. Find the root cause in the code shown. The file named in an error is often only the caller: the cause
+               can be the signature of a class it uses, a missing or non-public method, a wrong type, SQL that the
+               database does not accept, or a wrong expectation in a test.
+            3. Make the smallest change that fixes it. Fix the production code; change a test only if the test
+               contradicts the task or the acceptance criteria. Never delete, disable or weaken a test to make it pass.
+            4. Keep every public method, field and constructor that other code uses.
+            5. Before answering, check that each failure listed is addressed.
+            Return complete contents for each file you change, and only those files. You may modify an existing file
+            only if its current content is shown to you; edits to other existing files are discarded. In the summary,
+            list each failure and the change that fixes it.
+            """;
+
     static final String DOCS = PREAMBLE + """
             Stage: DOCUMENTATION. Update README.md and docs/ for the implemented change: what changed, API reference
             with example requests, configuration, how to run and test, and a CHANGELOG.md entry. Only write README.md,

@@ -49,9 +49,11 @@ public final class ImplementationAgent implements Agent {
 
         boolean check = taskChecksEnabled(ctx);
         // identical for every task and fix of this stage, so the provider can cache it: instructions, design, criteria
-        String system = Prompts.IMPLEMENT
-                + LlmAgents.section("DESIGN", Json.pretty(design))
+        String shared = LlmAgents.section("DESIGN", Json.pretty(design))
                 + LlmAgents.section("ACCEPTANCE CRITERIA (whole change)", String.join("\n", spec.acceptanceCriteria()));
+        String system = Prompts.IMPLEMENT + shared;
+        // repairs get their own instructions (debug the failures, don't redo the task); also cached across fixes
+        String fixSystem = Prompts.FIX + shared;
         List<Task> ordered = orderTasks(plan.tasks());
         List<Task> toRun = ordered;
         Map<String, List<String>> evidence = Map.of();
@@ -84,25 +86,32 @@ public final class ImplementationAgent implements Agent {
             files.addAll(why);
             List<String> uses = contextFiles(task, ordered, dedupePaths(files), ctx.workspace().listFiles(), ctx.workspace()::read);
             if (!uses.isEmpty()) ctx.event("TASK_CONTEXT", Map.of("task", task.id(), "files", uses));
-            String user = LlmAgents.section("TASK", Json.pretty(task))
-                    + LlmAgents.section(why.isEmpty() ? "CURRENT FILES OWNED BY THIS TASK" : "CURRENT FILES (this task's files and the files the failures point to)",
-                            fileContents(ctx, dedupePaths(files)))
-                    + (uses.isEmpty() ? "" : LlmAgents.section("EXISTING CODE THIS TASK BUILDS ON (written by earlier tasks: call these classes exactly as declared here)",
-                            fileContents(ctx, uses)))
-                    + LlmAgents.section("ALL WORKSPACE FILES", String.join("\n", ctx.workspace().listFiles()))
-                    + (why.isEmpty() ? "" : LlmAgents.section("WHY THIS TASK IS BEING REVISED",
-                            "The failures below were traced to this task through: " + String.join(", ", why)
-                                    + ". The other tasks' code is already in the workspace and is not being regenerated:"
-                                    + " change only what this task needs to fix the root cause."))
-                    + LlmAgents.feedbackSection(ctx);
-            LlmResult<ChangeSet> r = ctx.llm().generate(ctx.request(system, user, task.id(), 32000).withEffort(taskEffort(task)), ChangeSet.class);
+            String user;
+            boolean revising = !why.isEmpty();
+            if (!revising) {
+                user = LlmAgents.section("TASK", Json.pretty(task))
+                        + LlmAgents.section("CURRENT FILES OWNED BY THIS TASK", fileContents(ctx, dedupePaths(files)))
+                        + (uses.isEmpty() ? "" : LlmAgents.section("EXISTING CODE THIS TASK BUILDS ON (written by earlier tasks: call these classes exactly as declared here)",
+                                fileContents(ctx, uses)))
+                        + LlmAgents.section("ALL WORKSPACE FILES", String.join("\n", ctx.workspace().listFiles()));
+            } else {
+                // QA (or a reviewer) traced failures to this task: a repair, with the failures first
+                user = LlmAgents.section("FAILURES TO FIX (reported by " + ctx.feedback().map(f -> f.contains("gate failed") ? f.substring(0, f.indexOf(" gate failed")) : "review").orElse("review")
+                                + "; traced to this task through: " + String.join(", ", why) + ")", ctx.feedback().orElse(""))
+                        + LlmAgents.section("CURRENT CODE (this task's files and the files the failures point to)", fileContents(ctx, dedupePaths(files)))
+                        + (uses.isEmpty() ? "" : LlmAgents.section("CODE IT USES (written by other tasks: call these exactly as declared)", fileContents(ctx, uses)))
+                        + LlmAgents.section("TASK (what this code is meant to do; the other tasks' code is not being regenerated)", Json.pretty(task))
+                        + LlmAgents.section("REMINDER", "Fix every failure under FAILURES TO FIX at its root cause, with the smallest change.");
+            }
+            LlmResult<ChangeSet> r = ctx.llm().generate(ctx.request(revising ? fixSystem : system, user, task.id(), 32000)
+                    .withEffort(revising ? fixEffort() : taskEffort(task)), ChangeSet.class);
             List<String> shown = new ArrayList<>(files);
             shown.addAll(uses);
             r = onlySeenFiles(ctx, task, r, dedupePaths(shown));
             record(ctx, task, r, all, decisions, summaries, providers);
             ctx.event("TASK_COMPLETED", Map.of("task", task.id(), "files", r.value().files().stream().map(FileChange::path).toList(),
                     "provider", r.provider()));
-            if (check) checkAndFix(ctx, task, system, r.value(), all, decisions, summaries, providers);
+            if (check) checkAndFix(ctx, task, fixSystem, r.value(), all, decisions, summaries, providers);
         }
         ChangeSet merged = new ChangeSet(String.join("\n", summaries), dedupe(all), decisions);
         return StageOutput.of(merged, decisions, String.join(",", providers))
@@ -163,17 +172,16 @@ public final class ImplementationAgent implements Agent {
             ctx.event("TASK_CHECK", ev);
             if (res.ok() || round >= MAX_FIX_ROUNDS) return;
 
-            String report = "Your code for this task was built and its tests were run, and that failed.\n"
-                    + "Failures:\n- " + String.join("\n- ", res.failures()) + "\n\nBuild output (tail):\n" + res.tail()
-                    + "\n\nThe errors may be in files written by earlier tasks: their current contents are shown above."
-                    + " Fix the root cause with the smallest change; keep every existing public method and field that other code uses.";
             List<String> related = new ArrayList<>(referencedFiles(ctx, res));
             related.addAll(task.files() == null ? List.of() : task.files());
             related = dedupePaths(related);
-            String user = LlmAgents.section("TASK", Json.pretty(task))
-                    + LlmAgents.section("CURRENT FILES (files named in the errors, the types they refer to, and this task's files)", fileContents(ctx, related))
-                    + LlmAgents.section("ALL WORKSPACE FILES", String.join("\n", ctx.workspace().listFiles()))
-                    + LlmAgents.section("FEEDBACK (your build/test check failed: fix the root cause)", report);
+            String user = LlmAgents.section("FAILURES TO FIX (the build/test check after task " + task.id() + (round > 0 ? ", fix " + round : "") + ")",
+                            "- " + String.join("\n- ", res.failures()))
+                    + LlmAgents.section("CURRENT CODE (files named in the errors, the classes they use, and this task's files)", fileContents(ctx, related))
+                    + LlmAgents.section("TASK (what this code is meant to do)", Json.pretty(task))
+                    + LlmAgents.section("BUILD OUTPUT (last lines)", res.tail())
+                    + LlmAgents.section("REMINDER", "Fix every failure under FAILURES TO FIX at its root cause, with the smallest change."
+                            + " Keep every public method, field and constructor that other code uses.");
             LlmResult<ChangeSet> fix;
             try {
                 fix = ctx.llm().generate(ctx.request(system, user, task.id() + ".fix" + (round + 1), 32000).withEffort(fixEffort()), ChangeSet.class);
