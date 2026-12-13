@@ -288,9 +288,13 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
             <h4>Timeline</h4>
             <ol class="timeline">
               @for (n of narrations(); track n.seq) {
-                <li [class]="'tone-' + n.tone" (click)="n.stage && select(n.stage)">
-                  <span class="t">{{ n.title }}</span>
-                  @if (n.stage) { <span class="who">{{ stageName(n.stage) }}</span> }
+                <li [class]="'tone-' + n.tone" (click)="toggleNarration(n.seq); n.stage && select(n.stage)" title="Click for details">
+                  <div class="tl-head"><span class="t">{{ n.title }}</span>
+                  @if (n.stage) { <span class="who">{{ stageName(n.stage) }}</span> }</div>
+                  @if (openSeq() === n.seq) {
+                    <div class="tl-body">{{ n.text }}
+                      @if (n.detail?.length) { <ul>@for (d of n.detail; track $index) { <li>{{ d }}</li> }</ul> }</div>
+                  }
                 </li>
               }
             </ol>
@@ -392,7 +396,10 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
     .tone-handoff { border-color: var(--accent) !important; }
     h4 { margin: 16px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
     .timeline { list-style: none; padding: 0; margin: 0; max-height: 340px; overflow: auto; }
-    .timeline li { display: flex; gap: 8px; justify-content: space-between; padding: 6px 10px; border-left: 4px solid var(--line); margin: 3px 0; background: var(--soft); border-radius: 6px; cursor: pointer; font-size: 14px; }
+    .tl-head { display: flex; gap: 8px; justify-content: space-between; width: 100%; }
+    .tl-body { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; cursor: text; }
+    .tl-body li { display: list-item; border: 0; background: none; padding: 2px 0; margin: 0; cursor: text; }
+    .timeline li { display: flex; flex-direction: column; gap: 8px; justify-content: space-between; padding: 6px 10px; border-left: 4px solid var(--line); margin: 3px 0; background: var(--soft); border-radius: 6px; cursor: pointer; font-size: 14px; }
     .timeline .who { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
     .insp-head { display: flex; gap: 12px; align-items: center; }
     .big-icon { font-size: 36px; }
@@ -459,6 +466,8 @@ export class Pipeline implements OnInit, OnDestroy {
     const cur = this.reqText(), orig = this.reqOriginal();
     return cur.startsWith(orig) ? cur.slice(orig.length).trim() : cur;
   });
+  readonly openSeq = signal<number | null>(null);
+  toggleNarration(seq: number) { this.openSeq.update((s) => (s === seq ? null : seq)); }
   readonly replaced = computed(() => this.reqRev() > 0 && !this.reqText().startsWith(this.reqOriginal()));
   readonly selectedMeta = computed(() => (this.selected() ? STAGE_BY_NAME[this.selected()!] : null));
   readonly selectedArtifact = computed(() => {
