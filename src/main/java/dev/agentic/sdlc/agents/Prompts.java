@@ -66,7 +66,8 @@ final class Prompts {
             from the previous attempt: fix the root cause.
             You may modify an existing file only if its current content is shown to you; edits to other existing files
             are discarded. Create new files freely. When you change a shown file, keep the public methods and fields
-            that other code already uses.
+            that other code already uses. When EXISTING CODE THIS TASK BUILDS ON is shown, call those classes with
+            exactly the constructors, methods and types declared there; do not assume methods that are not shown.
             """;
 
     static final String DOCS = PREAMBLE + """

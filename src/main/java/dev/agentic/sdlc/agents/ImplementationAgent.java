@@ -78,11 +78,15 @@ public final class ImplementationAgent implements Agent {
             List<String> why = evidence.getOrDefault(task.id(), List.of());
             List<String> files = new ArrayList<>(task.files() == null ? List.of() : task.files());
             files.addAll(why);
+            List<String> uses = contextFiles(task, ordered, dedupePaths(files), ctx.workspace().listFiles(), ctx.workspace()::read);
+            if (!uses.isEmpty()) ctx.event("TASK_CONTEXT", Map.of("task", task.id(), "files", uses));
             String user = LlmAgents.section("TASK", Json.pretty(task))
                     + LlmAgents.section("DESIGN", Json.pretty(design))
                     + LlmAgents.section("ACCEPTANCE CRITERIA (whole change)", String.join("\n", spec.acceptanceCriteria()))
                     + LlmAgents.section(why.isEmpty() ? "CURRENT FILES OWNED BY THIS TASK" : "CURRENT FILES (this task's files and the files the failures point to)",
                             fileContents(ctx, dedupePaths(files)))
+                    + (uses.isEmpty() ? "" : LlmAgents.section("EXISTING CODE THIS TASK BUILDS ON (written by earlier tasks: call these classes exactly as declared here)",
+                            fileContents(ctx, uses)))
                     + LlmAgents.section("ALL WORKSPACE FILES", String.join("\n", ctx.workspace().listFiles()))
                     + (why.isEmpty() ? "" : LlmAgents.section("WHY THIS TASK IS BEING REVISED",
                             "The failures below were traced to this task through: " + String.join(", ", why)
@@ -90,7 +94,9 @@ public final class ImplementationAgent implements Agent {
                                     + " change only what this task needs to fix the root cause."))
                     + LlmAgents.feedbackSection(ctx);
             LlmResult<ChangeSet> r = ctx.llm().generate(ctx.request(Prompts.IMPLEMENT, user, task.id(), 32000), ChangeSet.class);
-            r = onlySeenFiles(ctx, task, r, dedupePaths(files));
+            List<String> shown = new ArrayList<>(files);
+            shown.addAll(uses);
+            r = onlySeenFiles(ctx, task, r, dedupePaths(shown));
             record(ctx, task, r, all, decisions, summaries, providers);
             ctx.event("TASK_COMPLETED", Map.of("task", task.id(), "files", r.value().files().stream().map(FileChange::path).toList(),
                     "provider", r.provider()));
@@ -202,6 +208,66 @@ public final class ImplementationAgent implements Agent {
             else files.append("### ").append(f).append(" (new file)\n");
         }
         return files.toString();
+    }
+
+    static final int CONTEXT_MAX_FILES = 20;
+    static final int CONTEXT_MAX_CHARS = 150_000;
+
+    /**
+     * Existing workspace files a task builds on, so the model calls earlier tasks' classes with their real
+     * signatures instead of guessing them from file names. In order: classes the task names in its title,
+     * description or acceptance criteria; the production files of the tasks it depends on (direct dependencies
+     * first, then theirs); and the project classes its own existing files use. Capped at
+     * {@value #CONTEXT_MAX_FILES} files and {@value #CONTEXT_MAX_CHARS} characters.
+     *
+     * @param task      the task about to run
+     * @param all       every task in the plan
+     * @param own       paths already shown as the task's own files (excluded)
+     * @param workspace every file currently in the workspace
+     * @param read      reads a workspace file
+     * @return workspace paths to show as read-only context
+     */
+    static List<String> contextFiles(Task task, List<Task> all, List<String> own, List<String> workspace,
+                                     java.util.function.Function<String, String> read) {
+        Set<String> present = new HashSet<>(workspace);
+        Set<String> out = new LinkedHashSet<>();
+        // 1. classes the task mentions by name
+        Map<String, String> bySimpleName = new HashMap<>();
+        for (String f : workspace) {
+            if (f.endsWith(".java") && f.contains("src/main/java/")) bySimpleName.putIfAbsent(f.substring(f.lastIndexOf('/') + 1, f.length() - 5), f);
+        }
+        String text = String.join("\n", task.title() == null ? "" : task.title(), task.description() == null ? "" : task.description(),
+                String.join("\n", task.acceptanceCriteria() == null ? List.of() : task.acceptanceCriteria()));
+        java.util.regex.Matcher m = TYPE_NAME.matcher(text);
+        while (m.find()) if (bySimpleName.containsKey(m.group(1))) out.add(bySimpleName.get(m.group(1)));
+        // 2. production files of the tasks it depends on, breadth-first
+        Map<String, Task> byId = new HashMap<>();
+        for (Task t : all) byId.put(t.id(), t);
+        Deque<String> queue = new ArrayDeque<>(task.dependsOn() == null ? List.of() : task.dependsOn());
+        Set<String> visited = new HashSet<>();
+        while (!queue.isEmpty()) {
+            Task dep = byId.get(queue.poll());
+            if (dep == null || !visited.add(dep.id())) continue;
+            for (String f : dep.files() == null ? List.<String>of() : dep.files()) {
+                if (present.contains(f) && !f.contains("src/test/")) out.add(f);
+            }
+            if (dep.dependsOn() != null) queue.addAll(dep.dependsOn());
+        }
+        // 3. project classes the task's existing files already use
+        for (String f : own) {
+            if (present.contains(f) && f.endsWith(".java")) out.addAll(dependencies(f, read.apply(f), present::contains));
+        }
+        own.forEach(out::remove);
+        List<String> capped = new ArrayList<>();
+        int chars = 0;
+        for (String f : out) {
+            if (capped.size() >= CONTEXT_MAX_FILES) break;
+            int len = read.apply(f).length();
+            if (chars + len > CONTEXT_MAX_CHARS) continue;
+            capped.add(f);
+            chars += len;
+        }
+        return capped;
     }
 
     /** Simple class names of the test classes a change set writes, for {@code -Dtest=}. */

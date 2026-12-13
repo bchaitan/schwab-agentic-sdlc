@@ -81,4 +81,26 @@ class ImplementationAgentTest {
                 .containsExactly("src/main/java/com/example/repository/ClickRepository.java",
                         "src/main/java/com/example/service/LinkLookup.java");
     }
+
+    @Test
+    void showsATaskTheEarlierCodeItBuildsOn() {
+        List<Task> tasks = List.of(
+                new Task("T9", "Link repository", "", List.of(), List.of(
+                        "src/main/java/a/repository/LinkRepository.java", "src/main/java/a/repository/LinkRow.java",
+                        "src/test/java/a/repository/LinkRepositoryTest.java"), List.of(), "LOW"),
+                new Task("T10", "Click repository", "", List.of("T9"), List.of("src/main/java/a/repository/ClickRepository.java"), List.of(), "LOW"),
+                new Task("T11", "Cache", "", List.of(), List.of("src/main/java/a/cache/LruCache.java"), List.of(), "LOW"),
+                new Task("T13", "Click service", "Record clicks asynchronously; use LruCache for code lookups.", List.of("T10"),
+                        List.of("src/main/java/a/service/ClickService.java"), List.of(), "LOW"));
+        List<String> ws = List.of("src/main/java/a/repository/LinkRepository.java", "src/main/java/a/repository/LinkRow.java",
+                "src/test/java/a/repository/LinkRepositoryTest.java", "src/main/java/a/repository/ClickRepository.java",
+                "src/main/java/a/cache/LruCache.java", "src/main/java/a/Unrelated.java");
+
+        List<String> ctx = ImplementationAgent.contextFiles(tasks.get(3), tasks,
+                List.of("src/main/java/a/service/ClickService.java"), ws, f -> "class X {}");
+
+        // named class first, then the direct dependency, then its dependency; no tests, nothing unrelated
+        assertThat(ctx).containsExactly("src/main/java/a/cache/LruCache.java", "src/main/java/a/repository/ClickRepository.java",
+                "src/main/java/a/repository/LinkRepository.java", "src/main/java/a/repository/LinkRow.java");
+    }
 }

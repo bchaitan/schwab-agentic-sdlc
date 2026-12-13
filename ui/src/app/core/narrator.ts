@@ -103,6 +103,10 @@ export function narrate(e: RunEvent): Narration {
         : { ...base, tone: 'info', title: `Fixing only ${list(p.tasks).join(', ')}`,
             text: `The Software Engineer traced the failures back to the tasks that own the failing files and tests, restored the previous implementation and re-runs only ${list(p.tasks).join(', ')}.${list(p.kept).length ? ` Tasks ${list(p.kept).join(', ')} are kept as they were.` : ''}`,
             detail: Object.entries(p.evidence ?? {}).map(([t, files]) => `${t} ← ${list(files).map((f: string) => f.split('/').pop()).join(', ')}`) };
+    case 'TASK_CONTEXT':
+      return { ...base, tone: 'info', title: `Task ${p.task}: reading the code it builds on`,
+        text: `Before writing task ${p.task}, the Software Engineer is shown the current code of ${list(p.files).length} class(es) written by earlier tasks, so it calls them with their real signatures.`,
+        detail: list(p.files).map((f: string) => f.split('/').pop() ?? f) };
     case 'MODEL_SWITCHED':
       return { ...base, tone: 'warn', title: `Model switched to ${p.to}`,
         text: `${p.by ?? 'The operator'} switched the run from ${p.from} to ${p.to}. ${p.appliesTo === 'next model call' ? 'The next model call uses it; a call already in progress finishes on the previous model.' : 'It is used when the run resumes.'}`,
