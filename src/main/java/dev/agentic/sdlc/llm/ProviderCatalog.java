@@ -17,6 +17,18 @@ import java.util.stream.StreamSupport;
  */
 public final class ProviderCatalog {
 
+    /**
+     * Static description of a provider.
+     *
+     * @param id              provider id used in run modes
+     * @param label           display name
+     * @param vendor          company name
+     * @param defaultModel    primary model
+     * @param fallbackModel   second model in the chain
+     * @param suggestedModels models offered in the console
+     * @param envVars         environment variables checked for the key
+     * @param keyUrl          where to create a key
+     */
     public record Info(String id, String label, String vendor, String defaultModel, String fallbackModel,
                        List<String> suggestedModels, List<String> envVars, String keyUrl) {}
 
@@ -31,8 +43,14 @@ public final class ProviderCatalog {
                     List.of("gemini-4-argon", "gemini-3.8-flash"),
                     ProviderKeys.envVars("gemini"), "https://aistudio.google.com/apikey"));
 
+    /** Not instantiable: static members only. */
     private ProviderCatalog() {}
 
+    /**
+     * @param id provider id
+     * @return its description
+     * @throws IllegalArgumentException for an unknown provider
+     */
     public static Info info(String id) {
         return PROVIDERS.stream().filter(p -> p.id().equals(id)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("unknown provider " + id));
@@ -44,6 +62,10 @@ public final class ProviderCatalog {
         return i < 0 ? mode : mode.substring(0, i);
     }
 
+    /**
+     * @param mode run mode
+     * @return true if the mode calls a real model
+     */
     public static boolean isLive(String mode) {
         String p = providerOf(mode);
         return PROVIDERS.stream().anyMatch(x -> x.id().equals(p)) || p.equals("hybrid");
@@ -64,6 +86,10 @@ public final class ProviderCatalog {
         return p;
     }
 
+    /**
+     * @param mode run mode or provider id
+     * @return true if the mode can run now (replay always can)
+     */
     public static boolean keyPresent(String mode) {
         String p = providerOf(mode);
         if (p.equals("fixture")) return true;
@@ -71,6 +97,7 @@ public final class ProviderCatalog {
         return ProviderKeys.present(p);
     }
 
+    /** @return true if at least one live provider has a key */
     public static boolean anyLive() {
         return PROVIDERS.stream().anyMatch(p -> keyPresent(p.id()));
     }
@@ -88,6 +115,11 @@ public final class ProviderCatalog {
         return models.stream().map(m -> create(p, m)).toList();
     }
 
+    /**
+     * @param provider provider id
+     * @param model    model id
+     * @return a provider instance for that model
+     */
     static LlmProvider create(String provider, String model) {
         return switch (provider) {
             case "claude" -> new ClaudeProvider(model);
@@ -122,11 +154,18 @@ public final class ProviderCatalog {
         };
     }
 
+    /** @return the Anthropic API base URL, honouring {@code ANTHROPIC_BASE_URL} */
     private static String anthropicBase() {
         String b = System.getenv("ANTHROPIC_BASE_URL");
         return (b == null || b.isBlank() ? "https://api.anthropic.com" : b.replaceAll("/+$", "")) + "/v1";
     }
 
+    /**
+     * @param arr    JSON array of objects
+     * @param field  field to read from each element
+     * @param prefix text prepended to each value
+     * @return the collected values
+     */
     private static List<String> ids(JsonNode arr, String field, String prefix) {
         List<String> out = new ArrayList<>();
         for (JsonNode n : arr) out.add(prefix + n.path(field).asText());

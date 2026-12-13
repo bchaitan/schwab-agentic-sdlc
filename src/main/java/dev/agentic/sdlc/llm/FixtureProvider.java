@@ -25,15 +25,22 @@ public final class FixtureProvider implements LlmProvider {
 
     private final Path dir;
 
+    /** @param dir the scenario's fixtures directory */
     public FixtureProvider(Path dir) {
         this.dir = dir;
     }
 
+    /** @return always {@code fixture} */
     @Override
     public String name() {
         return "fixture";
     }
 
+    /**
+     * Returns the first recorded output whose key matches, trying the request's fixture keys from most to least specific.
+     *
+     * @throws LlmException UNAVAILABLE if no fixture exists for any key, INVALID_OUTPUT if the file does not parse
+     */
     @Override
     public <T> LlmResult<T> generate(LlmRequest req, Class<T> type) {
         long start = System.currentTimeMillis();
@@ -53,6 +60,11 @@ public final class FixtureProvider implements LlmProvider {
         throw new LlmException(LlmException.Kind.UNAVAILABLE, "no fixture for keys " + req.fixtureKeys() + " in " + dir);
     }
 
+    /**
+     * Replaces every {@code "contentFrom": path} field with the file's text, refusing paths outside the fixture directory.
+     *
+     * @param node JSON tree to rewrite in place
+     */
     private void inlineContent(JsonNode node) {
         if (node instanceof ObjectNode obj) {
             JsonNode from = obj.get("contentFrom");

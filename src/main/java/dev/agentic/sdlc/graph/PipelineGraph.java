@@ -18,6 +18,12 @@ public final class PipelineGraph {
     private final LinkedHashMap<String, StageSpec> stages = new LinkedHashMap<>();
     private final List<String> topoOrder;
 
+    /**
+     * Builds and validates the graph.
+     *
+     * @param specs stage definitions
+     * @throws IllegalArgumentException on duplicate stages, unknown dependencies, a cycle, or a feedback target that is not an ancestor
+     */
     public PipelineGraph(List<StageSpec> specs) {
         for (StageSpec s : specs) {
             if (stages.put(s.name(), s) != null) throw new IllegalArgumentException("duplicate stage " + s.name());
@@ -47,16 +53,26 @@ public final class PipelineGraph {
                 StageSpec.of(RELEASE, List.of(TEST, SECURITY, DOCS), false, 1, ApprovalPolicy.ALWAYS)));
     }
 
+    /**
+     * @param name stage id
+     * @return its definition
+     * @throws IllegalArgumentException for an unknown stage
+     */
     public StageSpec get(String name) {
         StageSpec s = stages.get(name);
         if (s == null) throw new IllegalArgumentException("unknown stage " + name);
         return s;
     }
 
+    /** @return stage ids ordered so that every stage comes after its dependencies */
     public List<String> topologicalOrder() {
         return topoOrder;
     }
 
+    /**
+     * @param stage stage id
+     * @return its position in topological order, or -1
+     */
     public int indexOf(String stage) {
         return topoOrder.indexOf(stage);
     }
@@ -74,6 +90,10 @@ public final class PipelineGraph {
         return topoOrder.stream().filter(out::contains).toList();
     }
 
+    /**
+     * @param stage stage id
+     * @return all transitive dependencies of the stage (excluding itself)
+     */
     public Set<String> ancestors(String stage) {
         Set<String> out = new HashSet<>();
         Deque<String> q = new ArrayDeque<>(stages.get(stage).dependsOn());
@@ -84,6 +104,12 @@ public final class PipelineGraph {
         return out;
     }
 
+    /**
+     * Kahn's algorithm.
+     *
+     * @return a topological order
+     * @throws IllegalArgumentException if the graph has a cycle
+     */
     private List<String> computeTopo() {
         Map<String, Integer> indeg = new LinkedHashMap<>();
         stages.values().forEach(s -> indeg.put(s.name(), s.dependsOn().size()));

@@ -20,21 +20,30 @@ public final class GeminiProvider implements LlmProvider {
     private final String model;
     private final String baseUrl;
 
+    /** @param model Gemini model id, e.g. {@code gemini-4-argon} */
     public GeminiProvider(String model) {
         this.model = model;
         this.baseUrl = baseUrl();
     }
 
+    /**
+     * @return the API base URL: system property {@code sdlc.gemini.baseUrl}, else {@code GEMINI_BASE_URL}, else the public endpoint
+     */
     static String baseUrl() {
         String b = System.getProperty("sdlc.gemini.baseUrl", System.getenv("GEMINI_BASE_URL"));
         return b == null || b.isBlank() ? "https://generativelanguage.googleapis.com/v1beta" : b.replaceAll("/+$", "");
     }
 
+    /** @return {@code gemini:<model>} */
     @Override
     public String name() {
         return "gemini:" + model;
     }
 
+    /**
+     * Calls generateContent in JSON mode with the artifact schema in the system instruction.
+     * A blocked prompt or a SAFETY-type finish reason maps to REFUSAL; MAX_TOKENS maps to INVALID_OUTPUT.
+     */
     @Override
     public <T> LlmResult<T> generate(LlmRequest req, Class<T> type) {
         String key = ProviderKeys.get("gemini")

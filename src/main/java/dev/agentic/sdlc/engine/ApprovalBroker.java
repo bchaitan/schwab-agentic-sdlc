@@ -18,17 +18,37 @@ import java.util.Locale;
  */
 public final class ApprovalBroker {
 
+    /** Result of an approval check; PENDING means the run pauses until a human decides. */
     public enum Verdict { APPROVED, REJECTED, PENDING }
 
+    /**
+     * @param verdict  the decision
+     * @param approver who or which policy decided, {@code null} if pending
+     * @param note     approver's note or the auto-approve reason
+     */
     public record Outcome(Verdict verdict, String approver, String note) {}
 
     private final boolean interactive;
     private final BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
 
+    /** @param interactive true to prompt in the terminal; false to pause the run (web console and scripted use) */
     public ApprovalBroker(boolean interactive) {
         this.interactive = interactive;
     }
 
+    /**
+     * Decides an approval request: {@code all} approves everything (recorded as a demo flag); otherwise risk at or under
+     * the ceiling is auto-approved, except ALWAYS-policy stages; anything else prompts in the terminal or pauses.
+     *
+     * @param runId     run id
+     * @param stage     stage awaiting approval
+     * @param policy    the stage's approval policy
+     * @param risk      assessed risk
+     * @param reasons   why approval is needed
+     * @param autoLevel the run's auto-approve setting (none, low, medium, high, all)
+     * @param summary   short summary shown in the terminal prompt
+     * @return the decision
+     */
     public synchronized Outcome decide(String runId, String stage, ApprovalPolicy policy, Risk risk, List<String> reasons,
                                        String autoLevel, String summary) {
         String level = autoLevel == null ? "none" : autoLevel.toLowerCase(Locale.ROOT);

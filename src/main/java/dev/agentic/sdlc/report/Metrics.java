@@ -8,12 +8,23 @@ import java.util.*;
 /** Reliability metrics derived from the durable store (never from in-memory counters). */
 public final class Metrics {
 
+    /**
+     * Reliability and cost metrics for one run: success rate, first-pass yield, retries, rollbacks, feedback loops,
+     * re-plans, approvals, MTTR, latency split between machine and human time, and model calls and tokens.
+     */
     public record RunMetrics(String runId, String status, int stages, int succeeded, int skipped, double stageSuccessRate,
                              double firstPassYield, int attempts, int retries, int rollbacks, int feedbackLoops, int replans,
                              int approvalsRequested, int autoApproved, long mttrMs, long endToEndMs, long humanWaitMs,
                              long machineMs, int llmCalls, long llmInputTokens, long llmOutputTokens, int llmFallbacks,
                              Map<String, Long> stageLatencyMs) {}
 
+    /**
+     * Derives the metrics from the run's stored stages, attempts, events, approvals and model calls.
+     *
+     * @param store run store
+     * @param runId run id
+     * @return the metrics
+     */
     public static RunMetrics compute(RunStore store, String runId) {
         RunStore.RunRow run = store.requireRun(runId);
         Map<String, RunStore.StageRow> st = store.stages(runId);
@@ -86,10 +97,19 @@ public final class Metrics {
                 calls.stream().mapToLong(RunStore.LlmCallRow::outputTokens).sum(), count(events, "LLM_FALLBACK_USED"), latency);
     }
 
+    /**
+     * @param events events to search
+     * @param type   event type
+     * @return how many events have that type
+     */
     private static int count(List<RunStore.EventRow> events, String type) {
         return (int) events.stream().filter(e -> e.type().equals(type)).count();
     }
 
+    /**
+     * @param m metrics
+     * @return a Markdown table for the run report
+     */
     public static String render(RunMetrics m) {
         StringBuilder sb = new StringBuilder();
         sb.append("| Metric | Value |\n|---|---|\n");
@@ -112,14 +132,27 @@ public final class Metrics {
         return sb.toString();
     }
 
+    /**
+     * @param sb output
+     * @param k  metric name
+     * @param v  value
+     */
     private static void row(StringBuilder sb, String k, String v) {
         sb.append("| ").append(k).append(" | ").append(v).append(" |\n");
     }
 
+    /**
+     * @param d fraction 0..1
+     * @return a whole-number percentage
+     */
     static String pct(double d) {
         return String.format(Locale.ROOT, "%.0f%%", d * 100);
     }
 
+    /**
+     * @param ms duration in milliseconds
+     * @return a readable duration (ms, s or min)
+     */
     static String ms(long ms) {
         if (ms < 1000) return ms + " ms";
         if (ms < 120_000) return String.format(Locale.ROOT, "%.1f s", ms / 1000.0);

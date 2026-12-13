@@ -19,17 +19,29 @@ import java.util.stream.Stream;
  * evidence. "Ground truth beats opinion."
  */
 public final class DeterministicAgents {
+    /** Not instantiable: static members only. */
     private DeterministicAgents() {}
 
     // ---------------------------------------------------------------- test
+    /**
+     * QA Engineer. Runs {@code mvn test} on the workspace and parses the Surefire XML reports. No AI model involved.
+     */
     public static final class TestAgent implements Agent {
         private static final Pattern SUITE = Pattern.compile("<testsuite[^>]*?tests=\"(\\d+)\"[^>]*?>");
         private static final Pattern ATTR = Pattern.compile("(tests|failures|errors|skipped)=\"(\\d+)\"");
         private static final Pattern CASE_FAIL = Pattern.compile(
                 "<testcase[^>]*name=\"([^\"]+)\"[^>]*classname=\"([^\"]+)\"[^>]*>\\s*<(failure|error)(?:\\s[^>]*?message=\"([^\"]*)\")?", Pattern.DOTALL);
 
+        /** @return {@code test} */
         public String stage() { return PipelineGraph.TEST; }
 
+        /**
+         * Builds and tests the workspace within the configured timeout.
+         *
+         * @param ctx stage context
+         * @return the test report (counts, failing tests, output tail); {@code executed=false} if there is no pom.xml
+         * @throws Exception if the build process cannot be started
+         */
         public StageOutput run(StageContext ctx) throws Exception {
             Path ws = ctx.workspace().root();
             if (!Files.exists(ws.resolve("pom.xml"))) {
@@ -95,12 +107,20 @@ public final class DeterministicAgents {
                     List.of(), "deterministic:maven-surefire");
         }
 
+        /**
+         * @param s XML attribute text
+         * @return the text unescaped, whitespace-collapsed and capped at 400 characters
+         */
         private static String unescape(String s) {
             String u = s.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&#10;", " ").replace("&apos;", "'").replace("&amp;", "&");
             u = u.replaceAll("\\s+", " ").trim();
             return u.length() > 400 ? u.substring(0, 397) + "..." : u;
         }
 
+        /**
+         * @param p file or directory to delete; missing paths are ignored
+         * @throws IOException if a file cannot be deleted
+         */
         private static void deleteRecursively(Path p) throws IOException {
             if (!Files.exists(p)) return;
             try (Stream<Path> s = Files.walk(p)) {
@@ -110,11 +130,19 @@ public final class DeterministicAgents {
     }
 
     // ---------------------------------------------------------------- security
+    /**
+     * Security Reviewer. Scans changed and production files with the {@link PolicyEngine} rules plus change-control limits.
+     */
     public static final class SecurityAgent implements Agent {
         private final PolicyEngine policy = new PolicyEngine();
 
+        /** @return {@code security_review} */
         public String stage() { return PipelineGraph.SECURITY; }
 
+        /**
+         * @param ctx stage context
+         * @return the findings and the list of checks that ran
+         */
         public StageOutput run(StageContext ctx) {
             var ws = ctx.workspace();
             Map<String, Integer> numstat = ws.numstat(ctx.baseCommit(), ws.head());
@@ -131,9 +159,20 @@ public final class DeterministicAgents {
     }
 
     // ---------------------------------------------------------------- release
+    /**
+     * Release Manager. Builds the release checklist from every upstream artifact. Always followed by human sign-off.
+     */
     public static final class ReleaseAgent implements Agent {
+        /** @return {@code release_review} */
         public String stage() { return PipelineGraph.RELEASE; }
 
+        /**
+         * Checks open ambiguities, task acceptance criteria, test results, HIGH findings, docs and changelog,
+         * and collects open assumptions and risks.
+         *
+         * @param ctx stage context
+         * @return the release report with a READY or HOLD recommendation
+         */
         public StageOutput run(StageContext ctx) {
             RequirementSpec spec = ctx.upstream(PipelineGraph.REQUIREMENTS, RequirementSpec.class).orElseThrow();
             DesignDoc design = ctx.upstream(PipelineGraph.DESIGN, DesignDoc.class).orElseThrow();
@@ -172,6 +211,10 @@ public final class DeterministicAgents {
             return StageOutput.of(report, List.of(), "deterministic:release-checklist");
         }
 
+        /**
+         * @param s multi-line text
+         * @return its last line, trimmed
+         */
         private static String lastLine(String s) {
             String[] l = s.split("\n");
             return l.length == 0 ? "" : l[l.length - 1].trim();

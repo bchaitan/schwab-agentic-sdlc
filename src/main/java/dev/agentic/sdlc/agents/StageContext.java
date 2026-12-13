@@ -31,6 +31,19 @@ public final class StageContext {
     private final PipelineGraph graph;
     private final OrchestratorConfig config;
 
+    /**
+     * Created by the orchestrator for each attempt of a stage.
+     *
+     * @param stage    stage id
+     * @param attempt  attempt number, from 1
+     * @param run      the run row (requirement, clarifications, mode)
+     * @param feedback failure report from the previous attempt or a downstream gate, may be {@code null}
+     * @param store    run store
+     * @param llm      model gateway for this run
+     * @param workspace the run's git workspace
+     * @param graph    pipeline graph
+     * @param config   guardrails and budgets
+     */
     public StageContext(String stage, int attempt, RunStore.RunRow run, String feedback, RunStore store, LlmGateway llm,
                         Workspace workspace, PipelineGraph graph, OrchestratorConfig config) {
         this.runId = run.id();
@@ -45,16 +58,27 @@ public final class StageContext {
         this.config = config;
     }
 
+    /** @return the run id */
     public String runId() { return runId; }
+    /** @return the stage id this attempt is for */
     public String stage() { return stage; }
+    /** @return the attempt number, from 1 */
     public int attempt() { return attempt; }
+    /** @return the current requirement text, including any mid-run amendment */
     public String requirement() { return run.requirement(); }
+    /** @return requirement revision; it goes up with every amendment and every set of clarification answers */
     public int requirementRevision() { return run.requirementRev(); }
+    /** @return human answers to clarifying questions, keyed by question id */
     public Map<String, String> clarifications() { return run.clarifications(); }
+    /** @return why the previous attempt failed or was rejected, if any */
     public Optional<String> feedback() { return Optional.ofNullable(feedback).filter(f -> !f.isBlank()); }
+    /** @return the run's git workspace */
     public Workspace workspace() { return workspace; }
+    /** @return the model gateway (the only way agents call an AI model) */
     public LlmGateway llm() { return llm; }
+    /** @return guardrails and budgets */
     public OrchestratorConfig config() { return config; }
+    /** @return the workspace commit the run started from */
     public String baseCommit() { return run.baseCommit(); }
 
     /** Typed artifact of a completed upstream stage. */
@@ -80,6 +104,15 @@ public final class StageContext {
         return keys;
     }
 
+    /**
+     * Builds a model request for this stage with the right fixture keys.
+     *
+     * @param system        system prompt
+     * @param user          user message
+     * @param fixtureSuffix extra fixture key part (e.g. a task id), may be {@code null}
+     * @param maxTokens     output token limit
+     * @return the request
+     */
     public LlmRequest request(String system, String user, String fixtureSuffix, long maxTokens) {
         return new LlmRequest(runId, stage, system, user, fixtureKeys(fixtureSuffix), maxTokens);
     }
@@ -89,6 +122,12 @@ public final class StageContext {
         if (store.requireRun(runId).stopRequested()) throw new HaltException("safe-stop requested during " + stage);
     }
 
+    /**
+     * Appends an event to the run's audit log, attributed to this stage.
+     *
+     * @param type    event type
+     * @param payload event details
+     */
     public void event(String type, Map<String, ?> payload) {
         store.event(runId, type, stage, payload);
     }

@@ -14,6 +14,17 @@ import java.util.regex.Pattern;
  */
 public final class RepoMap {
 
+    /**
+     * Facts about one Java type.
+     *
+     * @param path          workspace-relative file
+     * @param pkg           package name
+     * @param name          type name
+     * @param kind          class, interface, record or enum
+     * @param routes        HTTP routes it serves (Spring mapping annotations)
+     * @param publicMethods names of its public methods
+     * @param uses          other project types it references
+     */
     public record ClassInfo(String path, String pkg, String name, String kind, List<String> routes,
                             List<String> publicMethods, Set<String> uses) {}
 
@@ -26,6 +37,12 @@ public final class RepoMap {
 
     private final Map<String, ClassInfo> classes = new TreeMap<>();
 
+    /**
+     * Scans every {@code .java} file under {@code src/main/java} with regular expressions (no compilation needed).
+     *
+     * @param ws the workspace to scan
+     * @return the map; empty for a greenfield workspace
+     */
     public static RepoMap build(Workspace ws) {
         RepoMap map = new RepoMap();
         Map<String, String> raw = new HashMap<>();
@@ -72,14 +89,20 @@ public final class RepoMap {
         return map;
     }
 
+    /**
+     * @param s Java source
+     * @return the source without block and line comments
+     */
     private static String stripComments(String s) {
         return s.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\n]*", "");
     }
 
+    /** @return all scanned types, sorted by name */
     public Collection<ClassInfo> classes() {
         return classes.values();
     }
 
+    /** @return true if no Java types were found */
     public boolean isEmpty() {
         return classes.isEmpty();
     }
@@ -115,6 +138,7 @@ public final class RepoMap {
         return out;
     }
 
+    /** @return a compact text rendering of the map for the model prompt */
     public String render() {
         StringBuilder sb = new StringBuilder();
         for (ClassInfo c : classes.values()) {

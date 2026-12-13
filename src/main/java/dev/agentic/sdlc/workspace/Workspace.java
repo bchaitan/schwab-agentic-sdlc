@@ -22,10 +22,12 @@ public final class Workspace {
 
     private final Path root;
 
+    /** @param root directory of the run's git repository (created by {@link #initialize}) */
     public Workspace(Path root) {
         this.root = root.toAbsolutePath().normalize();
     }
 
+    /** @return the workspace directory */
     public Path root() {
         return root;
     }
@@ -46,6 +48,7 @@ public final class Workspace {
         }
     }
 
+    /** @return the current commit id */
     public String head() {
         return git("rev-parse", "HEAD").trim();
     }
@@ -57,15 +60,29 @@ public final class Workspace {
         return head();
     }
 
+    /**
+     * Hard-resets to a checkpoint and removes untracked files (keeping {@code target/}).
+     *
+     * @param commit checkpoint commit id
+     */
     public synchronized void rollbackTo(String commit) {
         git("reset", "-q", "--hard", commit);
         git("clean", "-q", "-fd", "-e", "target/");
     }
 
+    /**
+     * @param name    tag name, e.g. {@code release/<run-id>}
+     * @param message annotation message
+     */
     public synchronized void tag(String name, String message) {
         git("tag", "-a", name, "-m", message);
     }
 
+    /**
+     * @param from start commit
+     * @param to   end commit
+     * @return {@code git diff --stat} output
+     */
     public String diffStat(String from, String to) {
         return git("diff", "--stat", from, to).trim();
     }
@@ -83,6 +100,13 @@ public final class Workspace {
         return out;
     }
 
+    /**
+     * Writes a change set to disk (not committed; the orchestrator checkpoints or rolls back the stage).
+     *
+     * @param changes         files to create, modify or delete
+     * @param allowedPrefixes write scope (exact paths or directory prefixes), or {@code null} for no restriction
+     * @throws SecurityException if a path escapes the workspace or is outside the write scope
+     */
     public synchronized void apply(ChangeSet changes, Set<String> allowedPrefixes) {
         for (FileChange fc : changes.files()) {
             Path target = resolveSafe(fc.path());
@@ -119,6 +143,7 @@ public final class Workspace {
         return resolved;
     }
 
+    /** @return true if the workspace has no source files (greenfield) */
     public boolean isEmpty() {
         return listFiles().isEmpty();
     }
@@ -136,6 +161,10 @@ public final class Workspace {
         }
     }
 
+    /**
+     * @param relative workspace-relative path
+     * @return the file's text
+     */
     public String read(String relative) {
         try {
             return Files.readString(resolveSafe(relative));
@@ -144,10 +173,21 @@ public final class Workspace {
         }
     }
 
+    /**
+     * @param relative workspace-relative path
+     * @return true if the file exists
+     */
     public boolean exists(String relative) {
         return Files.exists(resolveSafe(relative));
     }
 
+    /**
+     * Runs git in the workspace as the {@code sdlc-agent} identity with signing disabled and a 60 second timeout.
+     *
+     * @param args git arguments
+     * @return combined output
+     * @throws IllegalStateException if git fails or times out
+     */
     private String git(String... args) {
         List<String> cmd = new ArrayList<>(List.of("git", "-c", "user.name=sdlc-agent", "-c", "user.email=sdlc-agent@localhost",
                 "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"));
@@ -169,6 +209,11 @@ public final class Workspace {
         }
     }
 
+    /**
+     * @param src directory to copy
+     * @param dst destination directory
+     * @throws IOException on a copy failure
+     */
     public static void copyTree(Path src, Path dst) throws IOException {
         Files.walkFileTree(src, new SimpleFileVisitor<>() {
             @Override

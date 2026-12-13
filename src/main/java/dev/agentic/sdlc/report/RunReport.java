@@ -23,6 +23,17 @@ public final class RunReport {
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
+    /**
+     * Writes {@code REPORT.md} (summary, graph, stages, metrics, decisions, approvals, model calls, audit status)
+     * and the latest artifact of each stage to {@code artifacts/<stage>.json}.
+     *
+     * @param store  run store
+     * @param graph  pipeline graph
+     * @param runId  run id
+     * @param runDir output directory, usually {@code runs/<run-id>}
+     * @return the report path
+     * @throws IOException if a file cannot be written
+     */
     public static Path write(RunStore store, PipelineGraph graph, String runId, Path runDir) throws IOException {
         RunStore.RunRow run = store.requireRun(runId);
         Map<String, RunStore.StageRow> st = store.stages(runId);
@@ -192,6 +203,15 @@ public final class RunReport {
         return report;
     }
 
+    /**
+     * @param store run store
+     * @param runId run id
+     * @param st    stage states
+     * @param stage stage id
+     * @param type  artifact record class
+     * @param <T>   artifact type
+     * @return the stage's latest artifact, if any
+     */
     private static <T> Optional<T> art(RunStore store, String runId, Map<String, RunStore.StageRow> st, String stage, Class<T> type) {
         RunStore.StageRow r = st.get(stage);
         if (r == null || r.artifactHash() == null) return Optional.empty();
@@ -202,5 +222,6 @@ public final class RunReport {
         }
     }
 
+    /** Not instantiable: static members only. */
     private RunReport() {}
 }

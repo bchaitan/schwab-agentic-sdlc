@@ -30,8 +30,12 @@ import java.util.function.Consumer;
  */
 public final class Orchestrator {
 
+    /** Overall run state after {@link #execute} returns. */
     public enum RunStatus { RUNNING, AWAITING_HUMAN, COMPLETED, FAILED, HALTED }
 
+    /**
+     * What a stage worker reports back to the scheduler: outcome (SUCCEEDED, FEEDBACK, AWAITING_*, HALTED, FAILED...) and reasons.
+     */
     private record StageResult(String stage, String outcome, List<String> reasons) {}
 
     private final RunStore store;
@@ -45,6 +49,16 @@ public final class Orchestrator {
     private final PolicyEngine policy = new PolicyEngine();
     private final Consumer<String> log;
 
+    /**
+     * @param store     durable run state and audit log
+     * @param graph     the stage DAG
+     * @param agents    one agent per stage id
+     * @param config    guardrails and budgets
+     * @param llm       model gateway shared by the agents
+     * @param approvals decides whether a human must sign off (interactive, auto-policy or pause)
+     * @param log       receives one-line progress messages for the console
+     * @throws IllegalArgumentException if a stage has no agent
+     */
     public Orchestrator(RunStore store, PipelineGraph graph, Map<String, Agent> agents, OrchestratorConfig config,
                         LlmGateway llm, ApprovalBroker approvals, Consumer<String> log) {
         this.store = store;
@@ -61,10 +75,25 @@ public final class Orchestrator {
 
     // ===================================================================== lifecycle
 
+    /**
+     * @param scenario scenario name
+     * @return a unique run id such as {@code greenfield-mxl5hhem-46c3}
+     */
     public static String newRunId(String scenario) {
         return scenario + "-" + Long.toString(System.currentTimeMillis(), 36) + "-" + UUID.randomUUID().toString().substring(0, 4);
     }
 
+    /**
+     * Registers a run, seeds its git workspace and logs {@code RUN_CREATED} (including the requirement).
+     *
+     * @param runId        run id
+     * @param scenario     scenario (its requirement may already be overridden)
+     * @param seed         seed code to copy in, or {@code null} for an empty workspace
+     * @param workspaceDir where to create the workspace
+     * @param mode         run mode (provider and model, or replay)
+     * @param autoApprove  highest risk approved without a human
+     * @return the run id
+     */
     public String createRun(String runId, Scenario scenario, java.nio.file.Path seed, java.nio.file.Path workspaceDir,
                             String mode, String autoApprove) {
         store.createRun(runId, scenario.name(), scenario.requirement().trim(), mode, workspaceDir.toString(), autoApprove,
@@ -78,6 +107,14 @@ public final class Orchestrator {
         return runId;
     }
 
+    /**
+     * Runs every ready stage until the graph completes, a human is needed, a stage fails, or a safe-stop is requested.
+     * Independent stages run in parallel; a stage starts as soon as all its dependencies are satisfied. Can be called
+     * again after a human acts to resume from the persisted state.
+     *
+     * @param runId run id
+     * @return how the run ended this time
+     */
     public RunStatus execute(String runId) {
         RunStore.RunRow run = store.requireRun(runId);
         Workspace ws = new Workspace(java.nio.file.Path.of(run.workspace()));
@@ -139,6 +176,11 @@ public final class Orchestrator {
         return status;
     }
 
+    /**
+     * @param runId    run id
+     * @param stopping whether a safe-stop was in progress
+     * @return HALTED, COMPLETED, FAILED or AWAITING_HUMAN from the stage states
+     */
     private RunStatus finalStatus(String runId, boolean stopping) {
         Map<String, RunStore.StageRow> st = store.stages(runId);
         if (stopping) return RunStatus.HALTED;
@@ -148,6 +190,11 @@ public final class Orchestrator {
         return RunStatus.FAILED;
     }
 
+    /**
+     * @param runId   run id
+     * @param running stages already running
+     * @return schedulable stages whose dependencies are all satisfied, in topological order
+     */
     List<String> readyStages(String runId, Set<String> running) {
         Map<String, RunStore.StageRow> st = store.stages(runId);
         List<String> ready = new ArrayList<>();
@@ -161,6 +208,15 @@ public final class Orchestrator {
 
     // ===================================================================== stage worker
 
+    /**
+     * Runs one stage with its retry budget: calls the agent, applies the exit gate, retries with feedback on failure,
+     * rolls back mutating stages, and pauses for input or approval when needed.
+     *
+     * @param runId run id
+     * @param stage stage id
+     * @param ws    workspace
+     * @return the stage's outcome
+     */
     private StageResult runStage(String runId, String stage, Workspace ws) {
         StageSpec spec = graph.get(stage);
         Agent agent = agents.get(stage);
@@ -249,6 +305,12 @@ public final class Orchestrator {
         return new StageResult(stage, "FAILED", lastReasons);
     }
 
+    /**
+     * Accepts a gated output: stores the artifact and decisions, checkpoints the workspace, assesses risk, re-plans
+     * downstream stages if the artifact changed, and requests approval when the stage's policy requires it.
+     *
+     * @return SUCCEEDED, REJECTED or AWAITING_APPROVAL
+     */
     private StageResult succeed(String runId, String stage, StageSpec spec, Workspace ws, String pre, StageOutput out,
                                 int attempt, long t0) {
         String previousHash = store.stage(runId, stage).artifactHash();
@@ -293,6 +355,11 @@ public final class Orchestrator {
         return new StageResult(stage, "SUCCEEDED", List.of());
     }
 
+    /**
+     * Stops a stage at a safe point: rolls back a mutating stage, refunds the attempt and marks it HALTED.
+     *
+     * @return a HALTED result
+     */
     private StageResult halt(String runId, String stage, StageSpec spec, String pre, Workspace ws, long t0, int attempt, String why) {
         if (spec.mutating()) rollback(runId, stage, ws, pre, "safe-stop");
         store.addAttempts(runId, stage, -1);
@@ -302,6 +369,9 @@ public final class Orchestrator {
         return new StageResult(stage, "HALTED", List.of(why));
     }
 
+    /**
+     * Records a failed attempt, rolls back a mutating stage and waits with bounded exponential backoff before the retry.
+     */
     private void onAttemptError(String runId, String stage, StageSpec spec, String pre, Workspace ws, long t0, int attempt, String error) {
         store.recordAttempt(runId, stage, attempt, "ERROR", error, t0, System.currentTimeMillis());
         store.event(runId, "STAGE_ERROR", stage, Map.of("attempt", attempt, "error", error));
@@ -315,6 +385,9 @@ public final class Orchestrator {
 
     // ===================================================================== governance
 
+    /**
+     * @return the risk of a stage's output: plan and implementation are assessed, release takes the report's risk, others are LOW
+     */
     private RiskAssessor.Assessment assess(String stage, StageOutput out, Workspace ws, String pre, String post) {
         return switch (stage) {
             case PipelineGraph.PLAN -> riskAssessor.assessPlan((Plan) out.artifact());
@@ -381,15 +454,28 @@ public final class Orchestrator {
         store.event(runId, "HUMAN_RETRY", stage, Map.of("by", by, "note", note == null ? "" : note));
     }
 
+    /**
+     * Asks a running run to stop at its next safe point; nothing half-finished is left in the workspace.
+     *
+     * @param runId  run id
+     * @param reason why (logged)
+     */
     public void requestStop(String runId, String reason) {
         store.setStopRequested(runId, true);
         store.event(runId, "SAFE_STOP_REQUESTED", null, Map.of("reason", reason));
     }
 
+    /** @param runId run id whose stop flag is cleared before resuming */
     public void clearStop(String runId) {
         store.setStopRequested(runId, false);
     }
 
+    /**
+     * Marks a stage STALE with a fresh retry budget and voids its approvals.
+     *
+     * @param runId run id
+     * @param stage stage id
+     */
     private void markForRerun(String runId, String stage) {
         store.resetAttempts(runId, stage);
         store.setStageStatus(runId, stage, StageStatus.STALE);
@@ -450,6 +536,15 @@ public final class Orchestrator {
         log.accept("↺  feedback: " + fb.stage() + " → " + target + " (attempt " + (t.attempts() + 1) + "/" + targetSpec.maxAttempts() + ")");
     }
 
+    /**
+     * Resets the workspace to a checkpoint and logs {@code ROLLBACK}; does nothing if {@code commit} is null.
+     *
+     * @param runId  run id
+     * @param stage  stage the rollback is attributed to
+     * @param ws     workspace
+     * @param commit checkpoint commit
+     * @param why    reason (logged)
+     */
     private void rollback(String runId, String stage, Workspace ws, String commit, String why) {
         if (commit == null) return;
         String from = ws.head();
@@ -457,15 +552,21 @@ public final class Orchestrator {
         store.event(runId, "ROLLBACK", stage, Map.of("from", from, "to", commit, "reason", why));
     }
 
+    /** @return {@code stage:hash} for each dependency, recorded as the artifact's lineage */
     private List<String> upstreamHashes(String runId, String stage) {
         Map<String, RunStore.StageRow> st = store.stages(runId);
         return graph.get(stage).dependsOn().stream().map(d -> d + ":" + st.get(d).artifactHash()).toList();
     }
 
+    /** Stores each decision of an output against its artifact hash. */
     private void persistDecisions(String runId, String stage, String hash, StageOutput out) {
         for (Decision d : out.decisions()) store.saveDecision(runId, stage, hash, d.id(), d);
     }
 
+    /**
+     * @param out stage output
+     * @return a short text summary shown to the approver (tasks, files or release checklist)
+     */
     private static String summarize(StageOutput out) {
         if (out.artifact() instanceof Plan p) {
             StringBuilder sb = new StringBuilder();
@@ -486,6 +587,10 @@ public final class Orchestrator {
         return "";
     }
 
+    /**
+     * @param outcome stage outcome
+     * @return the console symbol for it
+     */
     private static String icon(String outcome) {
         if (outcome.startsWith("SUCCEEDED")) return "✔";
         return switch (outcome) {
@@ -497,6 +602,10 @@ public final class Orchestrator {
         };
     }
 
+    /**
+     * @param reasons reasons
+     * @return them joined on one line and capped at 160 characters
+     */
     private static String abbreviate(List<String> reasons) {
         String s = String.join("; ", reasons).replace('\n', ' ');
         return s.length() > 160 ? s.substring(0, 157) + "..." : s;

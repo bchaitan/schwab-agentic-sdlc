@@ -24,6 +24,11 @@ public final class ClaudeProvider implements LlmProvider {
     private final AnthropicClient client;
     private final String model;
 
+    /**
+     * Builds an Anthropic client from the environment; a key entered in the web console takes precedence.
+     *
+     * @param model Claude model id, e.g. {@code claude-opus-5-5}
+     */
     public ClaudeProvider(String model) {
         this.model = model;
         AnthropicOkHttpClient.Builder b = AnthropicOkHttpClient.builder()
@@ -37,16 +42,25 @@ public final class ClaudeProvider implements LlmProvider {
         this.client = b.build();
     }
 
+    /**
+     * @return true if a Claude key (console or {@code ANTHROPIC_API_KEY}) or {@code ANTHROPIC_AUTH_TOKEN} is available
+     */
     public static boolean credentialsPresent() {
         String token = System.getenv("ANTHROPIC_AUTH_TOKEN");
         return ProviderKeys.present("claude") || (token != null && !token.isBlank());
     }
 
+    /** @return {@code claude:<model>} */
     @Override
     public String name() {
         return "claude:" + model;
     }
 
+    /**
+     * Calls the Messages API with structured outputs, so the reply is schema-valid for {@code type}.
+     * A {@code refusal} stop reason maps to REFUSAL (with the classifier category), {@code max_tokens} to INVALID_OUTPUT,
+     * rate limits, server and network errors to TRANSIENT, and other API errors to UNAVAILABLE.
+     */
     @Override
     public <T> LlmResult<T> generate(LlmRequest req, Class<T> type) {
         long start = System.currentTimeMillis();

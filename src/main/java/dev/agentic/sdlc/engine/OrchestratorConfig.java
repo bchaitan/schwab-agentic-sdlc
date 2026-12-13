@@ -17,6 +17,13 @@ import java.util.List;
 public record OrchestratorConfig(Path repoRoot, List<String> mavenCommand, int maxChangedLines, int highRiskLines,
                                  int maxLlmCalls, Duration maxRunDuration, Duration testTimeout, int parallelism) {
 
+    /**
+     * Default guardrails: 4000 changed lines max, HIGH risk above 400, 200 model calls, 60 minute run budget,
+     * 15 minute test timeout, 4 parallel stages. Uses the project's Maven wrapper when present.
+     *
+     * @param repoRoot project root (where {@code mvnw} lives)
+     * @return the default configuration
+     */
     public static OrchestratorConfig defaults(Path repoRoot) {
         String wrapper = System.getProperty("os.name", "").toLowerCase().contains("win") ? "mvnw.cmd" : "mvnw";
         Path mvnw = repoRoot.resolve(wrapper);

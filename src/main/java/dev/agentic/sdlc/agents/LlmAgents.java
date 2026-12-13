@@ -9,20 +9,41 @@ import java.util.*;
 
 /** The judgment-heavy agents, backed by the LLM gateway. */
 public final class LlmAgents {
+    /** Not instantiable: static members only. */
     private LlmAgents() {}
 
+    /**
+     * @param title section heading
+     * @param body  section text
+     * @return a Markdown section for the user message
+     */
     static String section(String title, String body) {
         return "## " + title + "\n" + body + "\n\n";
     }
 
+    /**
+     * @param ctx stage context
+     * @return the FEEDBACK section if the previous attempt failed or was rejected, else an empty string
+     */
     static String feedbackSection(StageContext ctx) {
         return ctx.feedback().map(f -> section("FEEDBACK (previous attempt failed or was rejected)", f)).orElse("");
     }
 
     // ---------------------------------------------------------------- requirements
+    /**
+     * Requirements Analyst. Turns the request into a {@link RequirementSpec}: functional and non-functional requirements,
+     * ambiguities (BLOCKING ones pause the run), acceptance criteria and decisions.
+     */
     public static final class RequirementsAgent implements Agent {
+        /** @return {@code requirements} */
         public String stage() { return PipelineGraph.REQUIREMENTS; }
 
+        /**
+         * Sends the request text, any human clarifications, the workspace type and feedback to the model.
+         *
+         * @param ctx stage context
+         * @return the requirement spec
+         */
         public StageOutput run(StageContext ctx) {
             String user = section("REQUEST", ctx.requirement())
                     + section("CLARIFICATIONS", ctx.clarifications().isEmpty() ? "(none)" : Json.pretty(ctx.clarifications()))
@@ -35,9 +56,18 @@ public final class LlmAgents {
     }
 
     // ---------------------------------------------------------------- impact
+    /**
+     * Codebase Analyst (brownfield). Combines a deterministic {@link RepoMap} with keyword matching and asks the model
+     * which modules, APIs and data flows the change affects. Skips itself on an empty workspace.
+     */
     public static final class ImpactAnalysisAgent implements Agent {
+        /** @return {@code impact_analysis} */
         public String stage() { return PipelineGraph.IMPACT; }
 
+        /**
+         * @param ctx stage context
+         * @return the impact report, or a skip marker for greenfield runs
+         */
         public StageOutput run(StageContext ctx) {
             RepoMap map = RepoMap.build(ctx.workspace());
             if (map.isEmpty()) return StageOutput.skip("greenfield: workspace has no source code to analyze");
@@ -58,9 +88,17 @@ public final class LlmAgents {
     }
 
     // ---------------------------------------------------------------- design
+    /**
+     * Solution Architect. Designs components, endpoints and the data model from the requirements and any existing code.
+     */
     public static final class DesignAgent implements Agent {
+        /** @return {@code design} */
         public String stage() { return PipelineGraph.DESIGN; }
 
+        /**
+         * @param ctx stage context
+         * @return the design document
+         */
         public StageOutput run(StageContext ctx) {
             RequirementSpec spec = ctx.upstream(PipelineGraph.REQUIREMENTS, RequirementSpec.class).orElseThrow();
             RepoMap map = RepoMap.build(ctx.workspace());
@@ -73,9 +111,15 @@ public final class LlmAgents {
     }
 
     // ---------------------------------------------------------------- plan
+    /** Delivery Planner. Breaks the design into small ordered tasks with owned files, dependencies and risk. */
     public static final class PlannerAgent implements Agent {
+        /** @return {@code plan} */
         public String stage() { return PipelineGraph.PLAN; }
 
+        /**
+         * @param ctx stage context
+         * @return the task plan
+         */
         public StageOutput run(StageContext ctx) {
             RequirementSpec spec = ctx.upstream(PipelineGraph.REQUIREMENTS, RequirementSpec.class).orElseThrow();
             DesignDoc design = ctx.upstream(PipelineGraph.DESIGN, DesignDoc.class).orElseThrow();
@@ -91,11 +135,22 @@ public final class LlmAgents {
     }
 
     // ---------------------------------------------------------------- docs
+    /**
+     * Technical Writer. Updates README.md, CHANGELOG.md and docs/ for the implemented change; it cannot write anywhere else.
+     */
     public static final class DocsAgent implements Agent {
+        /** Paths the docs agent may write (exact files or directory prefixes). */
         public static final Set<String> WRITE_SCOPE = Set.of("README.md", "CHANGELOG.md", "docs/");
 
+        /** @return {@code docs} */
         public String stage() { return PipelineGraph.DOCS; }
 
+        /**
+         * Generates the documentation and writes it to the workspace within {@link #WRITE_SCOPE}.
+         *
+         * @param ctx stage context
+         * @return the docs change set
+         */
         public StageOutput run(StageContext ctx) {
             RequirementSpec spec = ctx.upstream(PipelineGraph.REQUIREMENTS, RequirementSpec.class).orElseThrow();
             DesignDoc design = ctx.upstream(PipelineGraph.DESIGN, DesignDoc.class).orElseThrow();

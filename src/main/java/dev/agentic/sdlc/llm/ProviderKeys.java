@@ -13,21 +13,35 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ProviderKeys {
 
+    /** Where a provider's key comes from: entered in the console (SESSION), an environment variable, or nowhere. */
     public enum Source { SESSION, ENVIRONMENT, NONE }
 
     private static final Map<String, String> SESSION = new ConcurrentHashMap<>();
 
+    /** Not instantiable: static members only. */
     private ProviderKeys() {}
 
+    /**
+     * Stores a key in memory for this process only.
+     *
+     * @param provider provider id ({@code claude}, {@code openai}, {@code gemini})
+     * @param key      the API key
+     * @throws IllegalArgumentException if the key is blank
+     */
     public static void set(String provider, String key) {
         if (key == null || key.isBlank()) throw new IllegalArgumentException("API key is empty");
         SESSION.put(provider, key.strip());
     }
 
+    /** @param provider provider id whose console-entered key should be dropped */
     public static void forget(String provider) {
         SESSION.remove(provider);
     }
 
+    /**
+     * @param provider provider id
+     * @return the console-entered key, else the first non-blank environment variable for the provider
+     */
     public static Optional<String> get(String provider) {
         String s = SESSION.get(provider);
         if (s != null) return Optional.of(s);
@@ -38,15 +52,27 @@ public final class ProviderKeys {
         return Optional.empty();
     }
 
+    /**
+     * @param provider provider id
+     * @return where the key in use comes from
+     */
     public static Source source(String provider) {
         if (SESSION.containsKey(provider)) return Source.SESSION;
         return get(provider).isPresent() ? Source.ENVIRONMENT : Source.NONE;
     }
 
+    /**
+     * @param provider provider id
+     * @return true if a key is available from any source
+     */
     public static boolean present(String provider) {
         return source(provider) != Source.NONE;
     }
 
+    /**
+     * @param provider provider id
+     * @return the environment variables checked for its key, in order
+     */
     public static List<String> envVars(String provider) {
         return switch (provider) {
             case "claude" -> List.of("ANTHROPIC_API_KEY");

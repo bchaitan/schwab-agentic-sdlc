@@ -133,6 +133,15 @@ docs/          ARCHITECTURE.md, ENGINEERING_SUMMARY.md, SCENARIOS.md, USER_GUIDE
 examples/      reports and artifacts from the three scenario runs
 ```
 
+### API documentation (Javadoc)
+
+Every class and method in `src/main/java` has Javadoc. Generate the HTML reference (including private members) with:
+
+```bash
+./mvnw -q javadoc:javadoc -Dshow=private
+open target/reports/apidocs/index.html
+```
+
 ## Testing approach
 
 * **Orchestrator** (`./mvnw test`, 23 tests including the web API): the control plane is tested with deterministic fake agents on a

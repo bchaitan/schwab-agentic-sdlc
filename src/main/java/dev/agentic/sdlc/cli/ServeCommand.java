@@ -8,6 +8,7 @@ import picocli.CommandLine.ParentCommand;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
 
+/** {@code sdlc serve}: starts the web console (REST API plus the bundled Angular UI) on localhost. */
 @Command(name = "serve", description = "Start the web console (Angular UI + REST API) for live demos.")
 public final class ServeCommand implements Callable<Integer> {
     @ParentCommand SdlcCli root;
@@ -18,6 +19,12 @@ public final class ServeCommand implements Callable<Integer> {
     @Option(names = "--ui-dir", description = "Serve the UI from this folder instead of the copy bundled in the jar (for UI development)")
     Path uiDir;
 
+    /**
+     * Starts the server and blocks until Ctrl+C.
+     *
+     * @return 0
+     * @throws Exception if the port cannot be bound
+     */
     @Override
     public Integer call() throws Exception {
         ApiServer server = new ApiServer(root.home(), port, uiDir);

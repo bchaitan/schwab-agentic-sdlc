@@ -18,6 +18,11 @@ public final class LlmGateway {
     private final int maxCallsPerRun;
     private final AtomicInteger calls = new AtomicInteger();
 
+    /**
+     * @param chain          providers in fallback order (primary first); must not be empty
+     * @param store          run store used to log every call and fallback
+     * @param maxCallsPerRun call budget; exceeding it fails with BUDGET_EXCEEDED
+     */
     public LlmGateway(List<LlmProvider> chain, RunStore store, int maxCallsPerRun) {
         if (chain.isEmpty()) throw new IllegalArgumentException("at least one provider required");
         this.chain = List.copyOf(chain);
@@ -25,10 +30,21 @@ public final class LlmGateway {
         this.maxCallsPerRun = maxCallsPerRun;
     }
 
+    /** @return the names of the providers in the chain, in order */
     public List<String> providerNames() {
         return chain.stream().map(LlmProvider::name).toList();
     }
 
+    /**
+     * Sends the request to each provider in turn until one succeeds. Every attempt is logged with provider,
+     * tokens, latency and outcome; a success after a failure also records {@code LLM_FALLBACK_USED}.
+     *
+     * @param req  the request
+     * @param type artifact record the reply must parse into
+     * @param <T>  artifact type
+     * @return the first successful result
+     * @throws LlmException the last provider's failure if all fail, or BUDGET_EXCEEDED
+     */
     public <T> LlmResult<T> generate(LlmRequest req, Class<T> type) {
         if (calls.incrementAndGet() > maxCallsPerRun) {
             throw new LlmException(LlmException.Kind.BUDGET_EXCEEDED, "LLM call budget of " + maxCallsPerRun + " exhausted");

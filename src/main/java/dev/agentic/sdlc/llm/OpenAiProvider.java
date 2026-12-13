@@ -17,21 +17,30 @@ public final class OpenAiProvider implements LlmProvider {
     private final String model;
     private final String baseUrl;
 
+    /** @param model OpenAI model id, e.g. {@code gpt-6.3-astra} */
     public OpenAiProvider(String model) {
         this.model = model;
         this.baseUrl = baseUrl();
     }
 
+    /**
+     * @return the API base URL: system property {@code sdlc.openai.baseUrl}, else {@code OPENAI_BASE_URL}, else the public endpoint
+     */
     static String baseUrl() {
         String b = System.getProperty("sdlc.openai.baseUrl", System.getenv("OPENAI_BASE_URL"));
         return b == null || b.isBlank() ? "https://api.openai.com/v1" : b.replaceAll("/+$", "");
     }
 
+    /** @return {@code openai:<model>} */
     @Override
     public String name() {
         return "openai:" + model;
     }
 
+    /**
+     * Calls the Responses API in JSON mode with the artifact schema in the instructions.
+     * An incomplete response for content_filter or a refusal item maps to REFUSAL; truncation maps to INVALID_OUTPUT.
+     */
     @Override
     public <T> LlmResult<T> generate(LlmRequest req, Class<T> type) {
         String key = ProviderKeys.get("openai")
@@ -69,6 +78,15 @@ public final class OpenAiProvider implements LlmProvider {
                 u.path("output_tokens").asLong(), System.currentTimeMillis() - start);
     }
 
+    /**
+     * Parses model text into an artifact record, tolerating a surrounding code fence.
+     *
+     * @param text model output
+     * @param type artifact record class
+     * @param <T>  artifact type
+     * @return the parsed record
+     * @throws LlmException INVALID_OUTPUT if the text is not valid JSON for the type
+     */
     static <T> T parse(String text, Class<T> type) {
         try {
             return Json.read(HttpJson.stripFences(text), type);

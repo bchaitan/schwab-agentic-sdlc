@@ -24,15 +24,26 @@ import java.util.concurrent.Callable;
                 SdlcCli.Reject.class, SdlcCli.Retry.class, SdlcCli.Clarify.class, SdlcCli.Amend.class, SdlcCli.Stop.class,
                 SdlcCli.Report.class, SdlcCli.Audit.class, SdlcCli.Lineage.class, SdlcCli.MetricsCmd.class,
                 SdlcCli.Graph.class, ServeCommand.class})
+/**
+ * Command-line entry point ({@code ./sdlc}). Wires the store, agents, providers and orchestrator,
+ * and defines one subcommand per human action (run, approve, reject, clarify, amend, stop, resume...).
+ */
 public final class SdlcCli implements Callable<Integer> {
 
+    /** Project root option; see {@link #home()}. */
     @Option(names = "--home", description = "Project root containing scenarios/ and runs/ (default: current dir or $SDLC_HOME)")
     Path home;
 
+    /** @param args command-line arguments */
     public static void main(String[] args) {
         System.exit(new CommandLine(new SdlcCli()).setCaseInsensitiveEnumValuesAllowed(true).execute(args));
     }
 
+    /**
+     * Prints usage when no subcommand is given.
+     *
+     * @return 0
+     */
     @Override
     public Integer call() {
         CommandLine.usage(this, System.out);
@@ -41,16 +52,19 @@ public final class SdlcCli implements Callable<Integer> {
 
     // ------------------------------------------------------------------ wiring
 
+    /** @return the project root: {@code --home}, else {@code $SDLC_HOME}, else the current directory */
     Path home() {
         if (home != null) return home.toAbsolutePath().normalize();
         String env = System.getenv("SDLC_HOME");
         return Path.of(env != null ? env : ".").toAbsolutePath().normalize();
     }
 
+    /** @return the run store at {@code runs/sdlc.db} */
     RunStore store() {
         return new RunStore(home().resolve("runs").resolve("sdlc.db"));
     }
 
+    /** @return the nine agents keyed by stage id (shared by the CLI and the web console) */
     public static Map<String, Agent> agents() {
         Map<String, Agent> m = new LinkedHashMap<>();
         for (Agent a : List.of(new LlmAgents.RequirementsAgent(), new LlmAgents.ImpactAnalysisAgent(), new LlmAgents.DesignAgent(),
@@ -61,6 +75,12 @@ public final class SdlcCli implements Callable<Integer> {
         return m;
     }
 
+    /**
+     * @param mode     run mode, e.g. {@code fixture}, {@code claude}, {@code openai:gpt-6.2-sol}
+     * @param fixtures fixtures directory for replay
+     * @return the provider chain for the mode
+     * @throws ParameterException for an invalid mode
+     */
     public static List<LlmProvider> providers(String mode, Path fixtures) {
         try {
             return ProviderCatalog.chain(ProviderCatalog.validateMode(mode), fixtures);
@@ -69,6 +89,12 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /**
+     * @param store       run store
+     * @param runId       existing run
+     * @param interactive whether approvals prompt in the terminal
+     * @return an orchestrator configured for the run's mode and scenario
+     */
     Orchestrator orchestrator(RunStore store, String runId, boolean interactive) {
         RunStore.RunRow run = store.requireRun(runId);
         Path fixtures = Scenario.load(home().resolve("scenarios").resolve(run.scenario()))
@@ -79,6 +105,15 @@ public final class SdlcCli implements Callable<Integer> {
                 System.out::println);
     }
 
+    /**
+     * Executes the run with Ctrl+C mapped to a safe-stop, writes the report and prints next steps.
+     *
+     * @param store       run store
+     * @param runId       run id
+     * @param interactive whether approvals prompt in the terminal
+     * @return 0, or 2 if the run failed
+     * @throws Exception on an I/O error
+     */
     int executeAndReport(RunStore store, String runId, boolean interactive) throws Exception {
         Orchestrator o = orchestrator(store, runId, interactive);
         Thread hook = new Thread(() -> {
@@ -104,6 +139,12 @@ public final class SdlcCli implements Callable<Integer> {
         return status == Orchestrator.RunStatus.FAILED ? 2 : 0;
     }
 
+    /**
+     * Prints the command to run for each stage waiting on a human.
+     *
+     * @param store run store
+     * @param runId run id
+     */
     static void printNextSteps(RunStore store, String runId) {
         for (var e : store.stages(runId).entrySet()) {
             if (e.getValue().status() == StageStatus.AWAITING_APPROVAL) {
@@ -126,6 +167,7 @@ public final class SdlcCli implements Callable<Integer> {
 
     // ------------------------------------------------------------------ commands
 
+    /** {@code sdlc run}: Starts a new run for a scenario. */
     @Command(name = "run", description = "Start a new run for a scenario.")
     static final class Run implements Callable<Integer> {
         @ParentCommand SdlcCli root;
@@ -136,6 +178,12 @@ public final class SdlcCli implements Callable<Integer> {
         @Option(names = {"-i", "--interactive"}, description = "Prompt for approvals in the terminal") boolean interactive;
         @Option(names = "--requirement", description = "Override the scenario's requirement text") String requirement;
 
+        /**
+         * Creates the run (applying {@code --requirement} if given), resolves {@code auto} mode to the first provider with a key, and executes it.
+         *
+         * @return 0, or 2 if the run failed
+         * @throws Exception on a setup or I/O error
+         */
         public Integer call() throws Exception {
             Path dir = root.home().resolve("scenarios").resolve(scenario);
             Scenario sc = Scenario.load(dir);
@@ -160,12 +208,19 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc resume}: Resumes a paused, halted or amended run. */
     @Command(name = "resume", description = "Resume a paused, halted or amended run.")
     static final class Resume implements Callable<Integer> {
         @ParentCommand SdlcCli root;
         @Parameters(index = "0") String runId;
         @Option(names = {"-i", "--interactive"}) boolean interactive;
 
+        /**
+         * Clears any stop flag and continues the run from its persisted state.
+         *
+         * @return 0, or 2 if the run failed
+         * @throws Exception on an I/O error
+         */
         public Integer call() throws Exception {
             try (RunStore store = root.store()) {
                 Orchestrator o = root.orchestrator(store, runId, interactive);
@@ -175,11 +230,13 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc status}: Shows runs or one run's stages. */
     @Command(name = "status", description = "Show runs, or the stage table of one run.")
     static final class Status implements Callable<Integer> {
         @ParentCommand SdlcCli root;
         @Parameters(index = "0", arity = "0..1") String runId;
 
+        /** @return 0 after printing all runs, or one run's stage table */
         public Integer call() {
             try (RunStore store = root.store()) {
                 if (runId == null) {
@@ -198,6 +255,7 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc approve}: Approves a stage awaiting approval. */
     @Command(name = "approve", description = "Approve a stage awaiting approval (then resumes the run).")
     static final class Approve implements Callable<Integer> {
         @ParentCommand SdlcCli root;
@@ -207,6 +265,12 @@ public final class SdlcCli implements Callable<Integer> {
         @Option(names = "--note", defaultValue = "") String note;
         @Option(names = "--no-resume") boolean noResume;
 
+        /**
+         * Approves the stage, then resumes the run.
+         *
+         * @return 0 on success (or with --no-resume), 1 if the stage is not in the expected state, 2 if the resumed run failed
+         * @throws Exception on an I/O error
+         */
         public Integer call() throws Exception {
             try (RunStore store = root.store()) {
                 if (store.stage(runId, stage).status() != StageStatus.AWAITING_APPROVAL) {
@@ -220,6 +284,7 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc reject}: Rejects a stage with feedback. */
     @Command(name = "reject", description = "Reject a stage with feedback; the agent re-runs with your note.")
     static final class Reject implements Callable<Integer> {
         @ParentCommand SdlcCli root;
@@ -229,6 +294,12 @@ public final class SdlcCli implements Callable<Integer> {
         @Option(names = "--note", required = true) String note;
         @Option(names = "--no-resume") boolean noResume;
 
+        /**
+         * Rejects the stage with the reviewer's note as feedback, then resumes the run.
+         *
+         * @return 0 on success (or with --no-resume), 1 if the stage is not in the expected state, 2 if the resumed run failed
+         * @throws Exception on an I/O error
+         */
         public Integer call() throws Exception {
             try (RunStore store = root.store()) {
                 if (store.stage(runId, stage).status() != StageStatus.AWAITING_APPROVAL) {
@@ -242,6 +313,7 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc retry}: Retries a FAILED stage after human intervention. */
     @Command(name = "retry", description = "After human intervention, give a FAILED stage a fresh retry budget and resume.")
     static final class Retry implements Callable<Integer> {
         @ParentCommand SdlcCli root;
@@ -250,6 +322,12 @@ public final class SdlcCli implements Callable<Integer> {
         @Option(names = "--by", required = true) String by;
         @Option(names = "--note", defaultValue = "") String note;
 
+        /**
+         * Restores a FAILED stage's retry budget with guidance, then resumes the run.
+         *
+         * @return 0, or 2 if the run failed
+         * @throws Exception on an I/O error
+         */
         public Integer call() throws Exception {
             try (RunStore store = root.store()) {
                 root.orchestrator(store, runId, false).retryFailed(runId, stage, by, note);
@@ -259,6 +337,7 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc clarify}: Answers blocking ambiguities. */
     @Command(name = "clarify", description = "Answer blocking ambiguities, e.g. AMB-1=\"availability of redirects\".")
     static final class Clarify implements Callable<Integer> {
         @ParentCommand SdlcCli root;
@@ -266,6 +345,12 @@ public final class SdlcCli implements Callable<Integer> {
         @Parameters(index = "1..*", arity = "1..*") List<String> answers;
         @Option(names = "--no-resume") boolean noResume;
 
+        /**
+         * Records {@code ID=answer} pairs, re-runs requirements and resumes.
+         *
+         * @return 0 on success (or with --no-resume), 2 if the resumed run failed
+         * @throws Exception on an I/O error
+         */
         public Integer call() throws Exception {
             Map<String, String> map = new LinkedHashMap<>();
             for (String a : answers) {
@@ -281,6 +366,7 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc amend}: Changes the requirement mid-run. */
     @Command(name = "amend", description = "Change the requirement mid-run (triggers re-planning of affected stages only).")
     static final class Amend implements Callable<Integer> {
         @ParentCommand SdlcCli root;
@@ -289,6 +375,12 @@ public final class SdlcCli implements Callable<Integer> {
         @Option(names = "--append", description = "Append to the requirement") String append;
         @Option(names = "--no-resume") boolean noResume;
 
+        /**
+         * Replaces or appends to the requirement, triggering re-planning of affected stages, then resumes.
+         *
+         * @return 0 on success (or with --no-resume), 2 if the resumed run failed
+         * @throws Exception on an I/O error
+         */
         public Integer call() throws Exception {
             try (RunStore store = root.store()) {
                 String cur = store.requireRun(runId).requirement();
@@ -300,12 +392,14 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc stop}: Requests a safe-stop. */
     @Command(name = "stop", description = "Request a safe-stop: running stages halt at the next safe point and roll back.")
     static final class Stop implements Callable<Integer> {
         @ParentCommand SdlcCli root;
         @Parameters(index = "0") String runId;
         @Option(names = "--reason", defaultValue = "operator request") String reason;
 
+        /** @return 0 after recording the safe-stop request */
         public Integer call() {
             try (RunStore store = root.store()) {
                 store.setStopRequested(runId, true);
@@ -317,11 +411,16 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc report}: Regenerates the run report. */
     @Command(name = "report", description = "Regenerate the Markdown run report.")
     static final class Report implements Callable<Integer> {
         @ParentCommand SdlcCli root;
         @Parameters(index = "0") String runId;
 
+        /**
+         * @return 0 after rewriting REPORT.md
+         * @throws Exception on an I/O error
+         */
         public Integer call() throws Exception {
             try (RunStore store = root.store()) {
                 Path p = RunReport.write(store, PipelineGraph.defaultSdlc(), runId, root.home().resolve("runs").resolve(runId));
@@ -331,12 +430,14 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc audit}: Prints and verifies the audit trail. */
     @Command(name = "audit", description = "Print the audit trail and verify the hash chain.")
     static final class Audit implements Callable<Integer> {
         @ParentCommand SdlcCli root;
         @Parameters(index = "0", arity = "0..1") String runId;
         @Option(names = "--verify-only") boolean verifyOnly;
 
+        /** @return 0 if the hash chain is intact, 3 if it is broken */
         public Integer call() {
             try (RunStore store = root.store()) {
                 if (!verifyOnly) {
@@ -350,11 +451,13 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc lineage}: Explains why each artifact exists. */
     @Command(name = "lineage", description = "Explain why things exist: decisions -> artifacts -> stages -> requirement.")
     static final class Lineage implements Callable<Integer> {
         @ParentCommand SdlcCli root;
         @Parameters(index = "0") String runId;
 
+        /** @return 0 after printing the decision → artifact → stage → requirement chain */
         public Integer call() {
             try (RunStore store = root.store()) {
                 Map<String, RunStore.StageRow> st = store.stages(runId);
@@ -374,11 +477,13 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc metrics}: Prints reliability metrics. */
     @Command(name = "metrics", description = "Reliability metrics for one run, or aggregated across all runs.")
     static final class MetricsCmd implements Callable<Integer> {
         @ParentCommand SdlcCli root;
         @Parameters(index = "0", arity = "0..1") String runId;
 
+        /** @return 0 after printing one run's metrics or the aggregate over all runs */
         public Integer call() {
             try (RunStore store = root.store()) {
                 if (runId != null) {
@@ -400,8 +505,10 @@ public final class SdlcCli implements Callable<Integer> {
         }
     }
 
+    /** {@code sdlc graph}: Prints the stage graph. */
     @Command(name = "graph", description = "Print the stage graph (Mermaid).")
     static final class Graph implements Callable<Integer> {
+        /** @return 0 after printing the Mermaid graph */
         public Integer call() {
             System.out.print(PipelineGraph.defaultSdlc().toMermaid());
             return 0;

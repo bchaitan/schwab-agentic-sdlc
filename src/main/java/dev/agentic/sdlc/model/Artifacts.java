@@ -10,10 +10,15 @@ import java.util.List;
  * structured-output schema), hashable, diffable and gate-checkable.
  */
 public final class Artifacts {
+    /** Not instantiable: static members only. */
     private Artifacts() {}
 
+    /**
+     * How much an open question matters: BLOCKING pauses the run for a human; NON_BLOCKING proceeds on the stated assumption.
+     */
     public enum Severity { BLOCKING, NON_BLOCKING }
 
+    /** A recorded choice with its rationale; decisions from every stage form the run's decision lineage. */
     public record Decision(
             @JsonPropertyDescription("Short stable id, e.g. D-REQ-1") String id,
             @JsonPropertyDescription("What was decided") String statement,
@@ -23,14 +28,32 @@ public final class Artifacts {
             @JsonPropertyDescription("Confidence 0.0-1.0") double confidence) {}
 
     // ---------- requirements ----------
+    /**
+     * One requirement.
+     *
+     * @param id       FR-n or NFR-n
+     * @param text     the requirement
+     * @param priority MoSCoW priority (MUST, SHOULD, COULD, WONT)
+     */
     public record Requirement(String id, String text, String priority) {}
 
+    /**
+     * An open question found in the request.
+     *
+     * @param id                 stable id, e.g. AMB-1
+     * @param question           what needs answering
+     * @param severity           whether the run must pause for it
+     * @param proposedAssumption assumption used if it is not answered
+     */
     public record Ambiguity(
             String id,
             String question,
             Severity severity,
             @JsonPropertyDescription("Assumption used if the question is not answered (NON_BLOCKING only)") String proposedAssumption) {}
 
+    /**
+     * Output of the Requirements Analyst: the request normalized into testable requirements, open questions and acceptance criteria.
+     */
     public record RequirementSpec(
             String title,
             @JsonPropertyDescription("Normalized engineering problem statement") String problemStatement,
@@ -43,8 +66,14 @@ public final class Artifacts {
             List<Decision> decisions) {}
 
     // ---------- impact analysis (brownfield) ----------
+    /**
+     * @param path       workspace path
+     * @param reason     why it is affected
+     * @param changeType MODIFY or CREATE
+     */
     public record ImpactedModule(String path, String reason, String changeType) {}
 
+    /** Output of the Codebase Analyst (brownfield only): affected modules, APIs, data flows and risks. */
     public record ImpactReport(
             List<ImpactedModule> impactedModules,
             List<String> impactedApis,
@@ -53,8 +82,14 @@ public final class Artifacts {
             List<Decision> decisions) {}
 
     // ---------- design ----------
+    /**
+     * @param method      HTTP method
+     * @param path        URL path
+     * @param description what it does
+     */
     public record Endpoint(String method, String path, String description) {}
 
+    /** Output of the Solution Architect: components, endpoints, data model, risks and ADR-style decisions. */
     public record DesignDoc(
             String summary,
             List<String> components,
@@ -64,6 +99,17 @@ public final class Artifacts {
             List<Decision> decisions) {}
 
     // ---------- plan ----------
+    /**
+     * One implementation task in the plan.
+     *
+     * @param id                 T1..Tn
+     * @param title              short name
+     * @param description        what to build
+     * @param dependsOn          ids of tasks that must finish first
+     * @param files              files the task owns
+     * @param acceptanceCriteria how to tell it is done
+     * @param risk               LOW, MEDIUM or HIGH
+     */
     public record Task(
             String id,
             String title,
@@ -73,27 +119,49 @@ public final class Artifacts {
             List<String> acceptanceCriteria,
             @JsonPropertyDescription("LOW, MEDIUM or HIGH") String risk) {}
 
+    /** Output of the Delivery Planner: an acyclic set of small tasks. */
     public record Plan(List<Task> tasks, List<Decision> decisions) {}
 
     // ---------- code / docs changes ----------
+    /** One file written by the Implementation or Docs agent. */
     public record FileChange(
             @JsonPropertyDescription("Workspace-relative path") String path,
             @JsonPropertyDescription("CREATE, MODIFY or DELETE") String action,
             @JsonPropertyDescription("Full new file content (empty for DELETE)") String content) {}
 
+    /** Output of the Software Engineer and Technical Writer: the files changed, with a summary and decisions. */
     public record ChangeSet(String summary, List<FileChange> files, List<Decision> decisions) {}
 
     // ---------- verification ----------
+    /** Output of the QA Engineer: the result of running the build and tests on the workspace. */
     public record TestReport(boolean executed, int total, int passed, int failed, int errors, int skipped,
                              List<String> failures, String outputTail, long durationMs) {}
 
+    /**
+     * One security finding.
+     *
+     * @param rule     rule id
+     * @param severity LOW, MEDIUM or HIGH
+     * @param path     file
+     * @param line     line number
+     * @param message  what was found
+     */
     public record Finding(String rule, String severity, String path, int line, String message) {}
 
+    /** Output of the Security Reviewer: findings plus the list of checks that ran. */
     public record SecurityReport(List<Finding> findings, List<String> checksRun) {}
 
     // ---------- release ----------
+    /**
+     * @param item     release check
+     * @param ok       whether it passed
+     * @param evidence what it was based on
+     */
     public record ChecklistItem(String item, boolean ok, String evidence) {}
 
+    /**
+     * Output of the Release Manager: the recommendation, overall risk, checklist, open assumptions and diff summary.
+     */
     public record ReleaseReport(String recommendation, String overallRisk, List<ChecklistItem> checklist,
                                 List<String> openAssumptions, List<String> risks, String diffStat) {}
 }

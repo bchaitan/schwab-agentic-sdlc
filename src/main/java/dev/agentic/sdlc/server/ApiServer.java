@@ -51,6 +51,11 @@ public final class ApiServer {
     private final Map<String, Deque<String>> console = new ConcurrentHashMap<>();
     private HttpServer http;
 
+    /**
+     * @param home  project root (scenarios/ and runs/)
+     * @param port  port to listen on (bound to 127.0.0.1 only)
+     * @param uiDir folder to serve the UI from, or {@code null} to use the copy bundled in the jar
+     */
     public ApiServer(Path home, int port, Path uiDir) {
         this.home = home;
         this.port = port;
@@ -59,6 +64,11 @@ public final class ApiServer {
         this.routes = buildRoutes();
     }
 
+    /**
+     * Starts listening: {@code /api/*} goes to the REST handlers, everything else to the static UI.
+     *
+     * @throws IOException if the port cannot be bound
+     */
     public void start() throws IOException {
         http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         http.setExecutor(Executors.newFixedThreadPool(8));
@@ -67,6 +77,7 @@ public final class ApiServer {
         http.start();
     }
 
+    /** Asks every executing run to safe-stop, stops the HTTP server and closes the store. */
     public void stop() {
         for (String runId : active.keySet()) store.setStopRequested(runId, true);
         if (http != null) http.stop(0);
@@ -76,15 +87,28 @@ public final class ApiServer {
 
     // ================================================================ routing
 
+    /** One REST route: method, path regex and handler. */
     private record Route(String method, Pattern path, Handler handler) {}
 
+    /** Handles a matched route; the returned object is serialized to JSON. */
     @FunctionalInterface
     private interface Handler {
+        /**
+         * @param m     path match (groups hold ids)
+         * @param body  parsed JSON body, or {@code null}
+         * @param query query parameters
+         * @return the response object
+         * @throws Exception mapped to 400, 404, 409 or 500 by {@link #api}
+         */
         Object handle(Matcher m, JsonNode body, Map<String, String> query) throws Exception;
     }
 
     private final List<Route> routes;
 
+    /**
+     * @return the REST API: health, providers and keys, graph, scenarios, runs (start, detail, events, artifacts,
+     * decisions, metrics, model calls, report, commits) and run actions (approve, reject, clarify, amend, stop, resume, retry)
+     */
     private List<Route> buildRoutes() {
         return List.of(
             get("/api/health", (m, b, q) -> Map.of("status", "UP", "liveModeAvailable", ProviderCatalog.anyLive())),
@@ -116,14 +140,30 @@ public final class ApiServer {
             post("/api/runs/([^/]+)/retry", (m, b, q) -> retry(m.group(1), b)));
     }
 
+    /**
+     * @param p path regex
+     * @param h handler
+     * @return a GET route
+     */
     private static Route get(String p, Handler h) {
         return new Route("GET", Pattern.compile(p), h);
     }
 
+    /**
+     * @param p path regex
+     * @param h handler
+     * @return a POST route
+     */
     private static Route post(String p, Handler h) {
         return new Route("POST", Pattern.compile(p), h);
     }
 
+    /**
+     * Dispatches an API request and maps exceptions to status codes: not found 404, bad input 400, wrong state 409, other 500.
+     *
+     * @param ex the exchange
+     * @throws IOException if the response cannot be written
+     */
     private void api(HttpExchange ex) throws IOException {
         try {
             String path = ex.getRequestURI().getPath();
@@ -155,12 +195,21 @@ public final class ApiServer {
         }
     }
 
+    /** A pre-serialized JSON response, sent as is. */
     private record RawJson(String json) {}
 
+    /**
+     * @param s JSON text
+     * @return a raw JSON response
+     */
     private static RawJson rawJson(String s) {
         return new RawJson(s);
     }
 
+    /**
+     * @param ex the exchange
+     * @return decoded query parameters
+     */
     private static Map<String, String> query(HttpExchange ex) {
         Map<String, String> q = new HashMap<>();
         String raw = ex.getRequestURI().getRawQuery();
@@ -173,15 +222,37 @@ public final class ApiServer {
         return q;
     }
 
+    /**
+     * @param ex      the exchange
+     * @param code    HTTP status
+     * @param message error message, sent as {@code {"error": ...}}
+     * @throws IOException on a write error
+     */
     private static void sendError(HttpExchange ex, int code, String message) throws IOException {
         send(ex, code, Json.write(Map.of("error", message == null ? "error" : message)), "application/json");
     }
 
+    /**
+     * @param ex   the exchange
+     * @param code HTTP status
+     * @param body UTF-8 response body
+     * @param type content type
+     * @throws IOException on a write error
+     */
     private static void send(HttpExchange ex, int code, String body, String type) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         send(ex, code, bytes, type);
     }
 
+    /**
+     * Writes a response with no-store caching and CORS for the Angular dev server on port 4200.
+     *
+     * @param ex    the exchange
+     * @param code  HTTP status
+     * @param bytes response body
+     * @param type  content type
+     * @throws IOException on a write error
+     */
     private static void send(HttpExchange ex, int code, byte[] bytes, String type) throws IOException {
         ex.getResponseHeaders().set("Content-Type", type + (type.startsWith("text/") || type.contains("json") || type.contains("javascript") ? "; charset=utf-8" : ""));
         ex.getResponseHeaders().set("Cache-Control", "no-store");
@@ -206,6 +277,12 @@ public final class ApiServer {
             "html", "text/html", "js", "text/javascript", "css", "text/css", "json", "application/json",
             "svg", "image/svg+xml", "png", "image/png", "ico", "image/x-icon", "woff2", "font/woff2", "txt", "text/plain");
 
+    /**
+     * Serves the Angular UI; unknown paths fall back to index.html so client-side routes work.
+     *
+     * @param ex the exchange
+     * @throws IOException on a read or write error
+     */
     private void staticFiles(HttpExchange ex) throws IOException {
         String path = ex.getRequestURI().getPath();
         if (path.contains("..")) {
@@ -227,6 +304,11 @@ public final class ApiServer {
         send(ex, 200, bytes, TYPES.getOrDefault(ext, "application/octet-stream"));
     }
 
+    /**
+     * @param rel path relative to the UI root
+     * @return the file's bytes, or {@code null} if missing or outside the UI root
+     * @throws IOException on a read error
+     */
     private byte[] readUi(String rel) throws IOException {
         if (uiDir != null) {
             Path p = uiDir.resolve(rel).normalize();
@@ -240,6 +322,7 @@ public final class ApiServer {
 
     // ================================================================ queries
 
+    /** @return the stage graph as JSON plus its Mermaid rendering */
     private Map<String, Object> graphJson() {
         List<Map<String, Object>> stages = new ArrayList<>();
         for (String name : graph.topologicalOrder()) {
@@ -256,6 +339,10 @@ public final class ApiServer {
         return Map.of("stages", stages, "mermaid", graph.toMermaid());
     }
 
+    /**
+     * @return every scenario with its requirement and whether it has seed code
+     * @throws IOException on a read error
+     */
     private List<Map<String, Object>> scenarios() throws IOException {
         List<Map<String, Object>> out = new ArrayList<>();
         Path dir = home.resolve("scenarios");
@@ -276,6 +363,7 @@ public final class ApiServer {
         return out;
     }
 
+    /** @return all runs, newest first, with whether each is executing */
     private List<Map<String, Object>> runs() {
         List<Map<String, Object>> out = new ArrayList<>();
         for (RunStore.RunRow r : store.runs()) {
@@ -293,6 +381,10 @@ public final class ApiServer {
         return out;
     }
 
+    /**
+     * @param runId run id
+     * @return the run, stage states, approvals, busy flag, console lines and open questions
+     */
     private Map<String, Object> runDetail(String runId) {
         RunStore.RunRow run = store.run(runId).orElseThrow(() -> new NoSuchElementException("no such run: " + runId));
         Map<String, Object> m = new LinkedHashMap<>();
@@ -305,6 +397,10 @@ public final class ApiServer {
         return m;
     }
 
+    /**
+     * @param runId run id
+     * @return the latest clarification questions if requirements is waiting for input, else empty
+     */
     private List<Object> pendingQuestions(String runId) {
         if (store.stage(runId, PipelineGraph.REQUIREMENTS).status() != StageStatus.AWAITING_INPUT) return List.of();
         return store.events(runId).stream().filter(e -> e.type().equals("CLARIFICATION_REQUESTED")).reduce((a, b) -> b)
@@ -316,6 +412,11 @@ public final class ApiServer {
                 }).orElse(List.of());
     }
 
+    /**
+     * @param runId run id
+     * @param after only events with a higher sequence number (for polling)
+     * @return {@code {"events": [...]}}
+     */
     private Map<String, Object> events(String runId, long after) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (RunStore.EventRow e : store.events(runId)) {
@@ -332,6 +433,10 @@ public final class ApiServer {
         return Map.of("events", out);
     }
 
+    /**
+     * @param runId run id
+     * @return all decisions with their stage and artifact
+     */
     private List<Map<String, Object>> decisions(String runId) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (RunStore.DecisionRow d : store.decisions(runId)) {
@@ -345,12 +450,22 @@ public final class ApiServer {
         return out;
     }
 
+    /**
+     * @param runId run id
+     * @return the freshly written REPORT.md as Markdown
+     * @throws IOException on a write error
+     */
     private Map<String, String> report(String runId) throws IOException {
         Path dir = home.resolve("runs").resolve(runId);
         Path p = RunReport.write(store, graph, runId, dir);
         return Map.of("markdown", Files.readString(p));
     }
 
+    /**
+     * @param runId run id
+     * @return {@code git log --stat} of the run's workspace
+     * @throws Exception if git cannot run
+     */
     private Map<String, Object> commits(String runId) throws Exception {
         Path ws = Path.of(store.requireRun(runId).workspace());
         if (!Files.isDirectory(ws.resolve(".git"))) return Map.of("log", "");
@@ -360,10 +475,13 @@ public final class ApiServer {
         return Map.of("log", out);
     }
 
+    /** @return whether the whole audit hash chain is intact, with the number of events checked */
     private Map<String, Object> verifyAudit() {
         try {
-            long n = store.verifyAuditChain();
-            return Map.of("intact", true, "events", n);
+            long broken = store.verifyAuditChain();
+            if (broken >= 0) return Map.of("intact", false, "error", "hash chain broken at event " + broken);
+            long events = store.runs().stream().mapToLong(r -> store.events(r.id()).size()).sum();
+            return Map.of("intact", true, "events", events);
         } catch (IllegalStateException e) {
             return Map.of("intact", false, "error", e.getMessage());
         }
@@ -371,11 +489,21 @@ public final class ApiServer {
 
     // ================================================================ commands
 
+    /**
+     * @param runId run id
+     * @return true if the run is executing on a background thread
+     */
     private boolean isBusy(String runId) {
         Future<?> f = active.get(runId);
         return f != null && !f.isDone();
     }
 
+    /**
+     * @param runId    run id
+     * @param mode     run mode (decides the provider chain)
+     * @param scenario scenario name (decides the fixtures)
+     * @return an orchestrator whose console output goes to the run's ring buffer (last 500 lines)
+     */
     private Orchestrator orchestrator(String runId, String mode, String scenario) {
         Path scDir = home.resolve("scenarios").resolve(scenario);
         Path fixtures = Scenario.load(scDir).fixturesDir(scDir);
@@ -388,11 +516,22 @@ public final class ApiServer {
         });
     }
 
+    /**
+     * @param runId existing run
+     * @return an orchestrator for the run's stored mode and scenario
+     */
     private Orchestrator orchestrator(String runId) {
         RunStore.RunRow run = store.requireRun(runId);
         return orchestrator(runId, run.mode(), run.scenario());
     }
 
+    /**
+     * Executes the run on the background pool and writes its report when it pauses or ends.
+     *
+     * @param runId run id
+     * @param o     orchestrator for the run
+     * @throws IllegalStateException if the run is already executing
+     */
     private synchronized void launch(String runId, Orchestrator o) {
         if (isBusy(runId)) throw new IllegalStateException("run " + runId + " is already executing");
         active.put(runId, pool.submit(() -> {
@@ -406,11 +545,22 @@ public final class ApiServer {
         }));
     }
 
+    /**
+     * @param runId run id
+     * @throws IllegalStateException if the run is executing (actions are only allowed while it is paused)
+     */
     private void requireIdle(String runId) {
         store.requireRun(runId);
         if (isBusy(runId)) throw new IllegalStateException("run is executing; wait for it to pause");
     }
 
+    /**
+     * Starts a run from {@code {scenario, mode, autoApprove, requirement?}}. A custom requirement replaces the scenario's;
+     * the mode must name a provider with a key.
+     *
+     * @param b request body
+     * @return {@code {"runId": ...}}
+     */
     private Map<String, Object> startRun(JsonNode b) {
         String scenarioName = text(b, "scenario", null);
         if (scenarioName == null || !scenarioName.matches("[A-Za-z0-9_-]+")) throw new IllegalArgumentException("scenario is required");
@@ -455,6 +605,11 @@ public final class ApiServer {
         return Map.of("ok", true, "verified", verify, "models", models);
     }
 
+    /**
+     * @param provider provider id
+     * @return the models the stored key can use
+     * @throws IllegalArgumentException if no key is set or the provider rejects it
+     */
     private Map<String, Object> listModels(String provider) {
         String key = ProviderKeys.get(provider).orElseThrow(() -> new IllegalArgumentException("no API key for " + provider));
         try {
@@ -464,6 +619,12 @@ public final class ApiServer {
         }
     }
 
+    /**
+     * @param runId   run id
+     * @param b       body with stage, by and note
+     * @param approve true to approve, false to reject (a note is required)
+     * @return {@code {"ok": true}} after resuming the run
+     */
     private Map<String, Object> decide(String runId, JsonNode b, boolean approve) {
         requireIdle(runId);
         String stage = required(b, "stage");
@@ -480,6 +641,11 @@ public final class ApiServer {
         return Map.of("ok", true);
     }
 
+    /**
+     * @param runId run id
+     * @param b     body with {@code answers} keyed by question id
+     * @return {@code {"ok": true}} after resuming the run
+     */
     private Map<String, Object> clarify(String runId, JsonNode b) {
         requireIdle(runId);
         Map<String, String> answers = new LinkedHashMap<>();
@@ -493,6 +659,11 @@ public final class ApiServer {
         return Map.of("ok", true);
     }
 
+    /**
+     * @param runId run id
+     * @param b     body with {@code requirement} (replace) or {@code append}
+     * @return {@code {"ok": true}} after resuming the run
+     */
     private Map<String, Object> amend(String runId, JsonNode b) {
         requireIdle(runId);
         String cur = store.requireRun(runId).requirement();
@@ -505,6 +676,11 @@ public final class ApiServer {
         return Map.of("ok", true);
     }
 
+    /**
+     * @param runId run id
+     * @param b     body with an optional reason
+     * @return {@code {"ok": true}}; an idle run is marked HALTED at once
+     */
     private Map<String, Object> stopRun(String runId, JsonNode b) {
         store.requireRun(runId);
         String reason = text(b, "reason", "operator request (web console)");
@@ -514,6 +690,10 @@ public final class ApiServer {
         return Map.of("ok", true);
     }
 
+    /**
+     * @param runId run id
+     * @return {@code {"ok": true}} after clearing the stop flag and resuming
+     */
     private Map<String, Object> resume(String runId) {
         requireIdle(runId);
         Orchestrator o = orchestrator(runId);
@@ -522,6 +702,11 @@ public final class ApiServer {
         return Map.of("ok", true);
     }
 
+    /**
+     * @param runId run id
+     * @param b     body with stage, by and note
+     * @return {@code {"ok": true}} after restoring the stage's retry budget and resuming
+     */
     private Map<String, Object> retry(String runId, JsonNode b) {
         requireIdle(runId);
         Orchestrator o = orchestrator(runId);
@@ -530,11 +715,23 @@ public final class ApiServer {
         return Map.of("ok", true);
     }
 
+    /**
+     * @param b     JSON body, may be {@code null}
+     * @param field field name
+     * @param dflt  default value
+     * @return the field as text, or the default
+     */
     private static String text(JsonNode b, String field, String dflt) {
         JsonNode n = b == null ? null : b.get(field);
         return n == null || n.isNull() ? dflt : n.asText();
     }
 
+    /**
+     * @param b     JSON body
+     * @param field field name
+     * @return the non-blank field value
+     * @throws IllegalArgumentException if it is missing
+     */
     private static String required(JsonNode b, String field) {
         String v = text(b, field, null);
         if (v == null || v.isBlank()) throw new IllegalArgumentException(field + " is required");

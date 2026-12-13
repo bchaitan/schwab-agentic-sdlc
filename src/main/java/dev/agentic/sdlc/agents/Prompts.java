@@ -2,6 +2,7 @@ package dev.agentic.sdlc.agents;
 
 /** System prompts. Each agent has one job and returns one typed artifact. */
 final class Prompts {
+    /** Not instantiable: static members only. */
     private Prompts() {}
 
     /**

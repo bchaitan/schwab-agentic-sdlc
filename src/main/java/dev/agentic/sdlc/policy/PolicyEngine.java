@@ -15,10 +15,14 @@ import java.util.regex.Pattern;
  */
 public final class PolicyEngine {
 
+    /** Blocking severity: fails the security gate. */
     public static final String HIGH = "HIGH";
+    /** Raises the stage's risk but does not block. */
     public static final String MEDIUM = "MEDIUM";
+    /** Informational. */
     public static final String LOW = "LOW";
 
+    /** One regex rule; {@code mainSourcesOnly} limits it to {@code src/main/} files. */
     private record Rule(String id, String severity, Pattern pattern, String message, boolean mainSourcesOnly) {}
 
     private static final List<Rule> CODE_RULES = List.of(
@@ -53,6 +57,13 @@ public final class PolicyEngine {
     private static final Pattern DEP_ARTIFACT = Pattern.compile(
             "<dependency>\\s*<groupId>[^<]+</groupId>\\s*<artifactId>([^<]+)</artifactId>", Pattern.DOTALL);
 
+    /**
+     * Runs the code rules over the given text files and checks any pom.xml against the dependency allowlist.
+     *
+     * @param ws    workspace to read from
+     * @param paths workspace-relative paths to scan; missing and binary files are skipped
+     * @return all findings, one per matching line
+     */
     public List<Finding> scan(Workspace ws, Collection<String> paths) {
         List<Finding> out = new ArrayList<>();
         for (String path : paths) {
@@ -76,6 +87,11 @@ public final class PolicyEngine {
         return out;
     }
 
+    /**
+     * @param path pom.xml path (for the finding)
+     * @param pom  pom.xml content
+     * @return a HIGH finding for each dependency not on {@link #DEPENDENCY_ALLOWLIST}
+     */
     List<Finding> dependencyFindings(String path, String pom) {
         List<Finding> out = new ArrayList<>();
         Matcher m = DEP_ARTIFACT.matcher(pom);
@@ -104,10 +120,19 @@ public final class PolicyEngine {
         return out;
     }
 
+    /**
+     * @param findings findings to check
+     * @return true if any finding is HIGH severity
+     */
     public static boolean blocking(List<Finding> findings) {
         return findings.stream().anyMatch(f -> HIGH.equals(f.severity()));
     }
 
+    /**
+     * @param s      text
+     * @param offset character offset
+     * @return the 1-based line number of the offset
+     */
     private static int lineOf(String s, int offset) {
         int line = 1;
         for (int i = 0; i < offset && i < s.length(); i++) if (s.charAt(i) == '\n') line++;

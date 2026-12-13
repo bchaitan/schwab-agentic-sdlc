@@ -16,10 +16,15 @@ public enum ApprovalPolicy {
 
     private final Risk threshold;
 
+    /** @param threshold lowest risk that needs approval, or {@code null} for never */
     ApprovalPolicy(Risk threshold) {
         this.threshold = threshold;
     }
 
+    /**
+     * @param assessed the risk assessed for the stage's output
+     * @return true if a human must approve before the output is accepted
+     */
     public boolean requiresApproval(Risk assessed) {
         return threshold != null && assessed.atLeast(threshold);
     }

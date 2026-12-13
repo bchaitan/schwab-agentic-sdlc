@@ -16,11 +16,18 @@ import java.util.*;
  */
 public final class ImplementationAgent implements Agent {
 
+    /** @return {@code implement} */
     @Override
     public String stage() {
         return PipelineGraph.IMPLEMENT;
     }
 
+    /**
+     * Runs every task and merges the results.
+     *
+     * @param ctx stage context
+     * @return one change set covering all tasks, with the changed paths as metadata
+     */
     @Override
     public StageOutput run(StageContext ctx) {
         Plan plan = ctx.upstream(PipelineGraph.PLAN, Plan.class).orElseThrow();
@@ -86,6 +93,10 @@ public final class ImplementationAgent implements Agent {
         return out;
     }
 
+    /**
+     * @param l list, may be {@code null}
+     * @return the list, or an empty list
+     */
     private static List<String> safe(List<String> l) {
         return l == null ? List.of() : l;
     }

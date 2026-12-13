@@ -20,8 +20,13 @@ final class JsonSchemas {
                     .build());
     private static final Map<Class<?>, String> CACHE = new ConcurrentHashMap<>();
 
+    /** Not instantiable: static members only. */
     private JsonSchemas() {}
 
+    /**
+     * @param type artifact record class
+     * @return its JSON Schema (draft 2020-12), cached per class
+     */
     static String of(Class<?> type) {
         return CACHE.computeIfAbsent(type, t -> {
             ObjectNode schema = GENERATOR.generateSchema(t);

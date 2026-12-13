@@ -23,10 +23,22 @@ public record StageSpec(String name, List<String> dependsOn, boolean mutating, i
         if (maxAttempts < 1) throw new IllegalArgumentException("maxAttempts must be >= 1");
     }
 
+    /**
+     * @param name     stage id
+     * @param deps     upstream stage ids
+     * @param mutating whether the stage writes to the workspace
+     * @param attempts retry budget
+     * @param approval human-approval policy
+     * @return a stage spec without a feedback target
+     */
     public static StageSpec of(String name, List<String> deps, boolean mutating, int attempts, ApprovalPolicy approval) {
         return new StageSpec(name, deps, mutating, attempts, approval, null);
     }
 
+    /**
+     * @param target upstream stage to re-run with this stage's failure report
+     * @return a copy of this spec with the feedback edge set
+     */
     public StageSpec withFeedbackTarget(String target) {
         return new StageSpec(name, dependsOn, mutating, maxAttempts, approval, target);
     }

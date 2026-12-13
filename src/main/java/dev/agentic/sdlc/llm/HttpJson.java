@@ -17,8 +17,21 @@ final class HttpJson {
     private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
     private static final int MAX_ATTEMPTS = 3;
 
+    /** Not instantiable: static members only. */
     private HttpJson() {}
 
+    /**
+     * Sends a JSON request, retrying 429, 5xx, timeouts and connection errors up to three times with backoff.
+     *
+     * @param method  HTTP method
+     * @param url     full URL
+     * @param headers extra headers (auth); never logged
+     * @param body    request body serialized as JSON, or {@code null} for none
+     * @param timeout per-attempt timeout
+     * @param vendor  provider name used in error messages
+     * @return the parsed response body
+     * @throws LlmException TRANSIENT after retries, or UNAVAILABLE for other 4xx errors
+     */
     static JsonNode call(String method, String url, Map<String, String> headers, Object body, Duration timeout, String vendor) {
         LlmException last = null;
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
