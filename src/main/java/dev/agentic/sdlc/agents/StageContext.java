@@ -120,6 +120,25 @@ public final class StageContext {
         return new LlmRequest(runId, stage, system, user, fixtureKeys(fixtureSuffix), maxTokens);
     }
 
+    /**
+     * This stage's own last accepted output, if it was built from the same upstream artifacts as now. Used on a
+     * feedback retry to repair the previous output instead of regenerating it.
+     *
+     * @param type artifact record class
+     * @param <T>  artifact type
+     * @return the previous output, or empty if there is none or its inputs have changed since
+     */
+    public <T> Optional<T> previousOutput(Class<T> type) {
+        RunStore.StageRow row = store.stage(runId, stage);
+        if (row == null || row.artifactHash() == null) return Optional.empty();
+        List<String> now = graph.get(stage).dependsOn().stream()
+                .map(d -> d + ":" + store.stage(runId, d).artifactHash()).toList();
+        boolean sameInputs = store.artifactHistory(runId).stream()
+                .filter(a -> a.hash().equals(row.artifactHash()))
+                .anyMatch(a -> dev.agentic.sdlc.util.Json.write(now).equals(a.derivedFrom()));
+        return sameInputs ? store.artifact(runId, row.artifactHash(), type) : Optional.empty();
+    }
+
     /** Safe point: agents call this between steps so a stop request is honored promptly. */
     public void checkpointSafeStop() {
         if (store.requireRun(runId).stopRequested()) throw new HaltException("safe-stop requested during " + stage);

@@ -278,7 +278,7 @@ dependencies are cached. Approvals are recorded under your login name; to use a 
   <li><b>Greenfield:</b> stages start, <code>design</code> and <code>impact_analysis</code> run in parallel
     (impact is skipped because the repo is empty), then the run pauses for plan, implementation and release approvals.</li>
   <li><b>Brownfield:</b> the first implementation contains a bug, the <code>test</code> stage fails with 2 failing
-    tests, the code is rolled back, the coding agent gets the failures as feedback, the second attempt passes.</li>
+    tests, the coding agent gets the failures as feedback, traces them to task T3 and re-runs only T3 (T1 and T2 are kept), and the second attempt passes.</li>
   <li><b>Ambiguous:</b> the run stops with a blocking question, continues after the answer, then the requirement
     is amended and only the affected stages are re-planned.</li>
   <li>Cross-run metrics and an audit-chain integrity check.</li>
@@ -637,7 +637,7 @@ decision without continuing the run yet.</p>
   <tr><td>Gates</td><td>Each stage's output is checked before it counts (schema, acyclic plan, path sandbox, tests, policy). Results: PASS, FAIL or NEEDS_INPUT.</td></tr>
   <tr><td>Risk and approvals</td><td>Risk is scored from task self-assessment, sensitive paths (security, schema, pom.xml, config) and change size. Approval policy per stage decides when a human must sign off.</td></tr>
   <tr><td>Checkpoints and rollback</td><td>Every code-changing stage commits to the workspace git repo. A failed attempt resets to the last good commit.</td></tr>
-  <tr><td>Bounded retries and feedback</td><td>Failures retry within a budget with the failure reasons as feedback. Test or security failures loop back to implement.</td></tr>
+  <tr><td>Bounded retries and feedback</td><td>Failures retry within a budget with the failure reasons as feedback. Test or security failures loop back to implement, which re-runs only the tasks the failures trace to.</td></tr>
   <tr><td>Fallback</td><td>If the primary model errors or declines, the next provider in the chain is tried; both calls are logged.</td></tr>
   <tr><td>Re-planning</td><td>Each artifact is content-hashed. When an upstream artifact changes (clarification, amendment), only dependent stages are invalidated.</td></tr>
   <tr><td>Safe-stop and budgets</td><td>Operator stop, a 60-minute run budget and a 200-call model budget halt the run at a safe point.</td></tr>

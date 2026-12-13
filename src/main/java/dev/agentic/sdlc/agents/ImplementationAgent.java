@@ -17,6 +17,10 @@ import java.util.*;
  * <p>Like a developer, the agent checks its own work after each task on live runs: it compiles the workspace and
  * runs the tests the task wrote, and if that fails it fixes the task with the errors in hand before moving on.
  * The QA Engineer's full {@code mvn test} afterwards remains the independent gate.
+ *
+ * <p>When QA, security or a reviewer sends the stage back, the agent does not regenerate the whole plan: it restores
+ * the previous implementation, traces the failures to the tasks that own the files and tests involved
+ * ({@link #affectedTasks}), and re-runs only those tasks. If nothing in the feedback maps to a task, every task is redone.
  */
 public final class ImplementationAgent implements Agent {
 
@@ -44,13 +48,46 @@ public final class ImplementationAgent implements Agent {
         Set<String> providers = new LinkedHashSet<>();
 
         boolean check = taskChecksEnabled(ctx);
-        for (Task task : orderTasks(plan.tasks())) {
+        List<Task> ordered = orderTasks(plan.tasks());
+        List<Task> toRun = ordered;
+        Map<String, List<String>> evidence = Map.of();
+        // Feedback retry (QA, security or a reviewer): repair the previous implementation instead of regenerating it.
+        Optional<ChangeSet> previous = ctx.feedback().isPresent() ? ctx.previousOutput(ChangeSet.class) : Optional.empty();
+        if (previous.isPresent()) {
+            evidence = affectedTasks(ordered, previous.get(), ctx.feedback().get());
+            if (evidence.isEmpty()) {
+                ctx.event("TARGETED_RETRY", Map.of("tasks", ordered.stream().map(Task::id).toList(), "kept", List.of(),
+                        "fallback", true, "reason", "the feedback names no file or test that a task owns, so every task is redone"));
+            } else {
+                ctx.workspace().apply(previous.get(), null); // the engine rolled back to the pre-stage checkpoint; restore the last implementation
+                all.addAll(previous.get().files());
+                if (previous.get().decisions() != null) decisions.addAll(previous.get().decisions());
+                Set<String> rerun = evidence.keySet();
+                for (String line : String.valueOf(previous.get().summary()).split("\n")) {
+                    String id = line.contains(":") ? line.substring(0, line.indexOf(':')).trim() : "";
+                    if (!line.isBlank() && !rerun.contains(id)) summaries.add(line);
+                }
+                toRun = ordered.stream().filter(t -> rerun.contains(t.id())).toList();
+                ctx.event("TARGETED_RETRY", Map.of("tasks", List.copyOf(rerun),
+                        "kept", ordered.stream().map(Task::id).filter(id -> !rerun.contains(id)).toList(),
+                        "evidence", evidence, "fallback", false));
+            }
+        }
+        for (Task task : toRun) {
             ctx.checkpointSafeStop();
+            List<String> why = evidence.getOrDefault(task.id(), List.of());
+            List<String> files = new ArrayList<>(task.files() == null ? List.of() : task.files());
+            files.addAll(why);
             String user = LlmAgents.section("TASK", Json.pretty(task))
                     + LlmAgents.section("DESIGN", Json.pretty(design))
                     + LlmAgents.section("ACCEPTANCE CRITERIA (whole change)", String.join("\n", spec.acceptanceCriteria()))
-                    + LlmAgents.section("CURRENT FILES OWNED BY THIS TASK", fileContents(ctx, task.files()))
+                    + LlmAgents.section(why.isEmpty() ? "CURRENT FILES OWNED BY THIS TASK" : "CURRENT FILES (this task's files and the files the failures point to)",
+                            fileContents(ctx, dedupePaths(files)))
                     + LlmAgents.section("ALL WORKSPACE FILES", String.join("\n", ctx.workspace().listFiles()))
+                    + (why.isEmpty() ? "" : LlmAgents.section("WHY THIS TASK IS BEING REVISED",
+                            "The failures below were traced to this task through: " + String.join(", ", why)
+                                    + ". The other tasks' code is already in the workspace and is not being regenerated:"
+                                    + " change only what this task needs to fix the root cause."))
                     + LlmAgents.feedbackSection(ctx);
             LlmResult<ChangeSet> r = ctx.llm().generate(ctx.request(Prompts.IMPLEMENT, user, task.id(), 32000), ChangeSet.class);
             record(ctx, task, r, all, decisions, summaries, providers);
@@ -194,6 +231,65 @@ public final class ImplementationAgent implements Agent {
 
     private static List<String> dedupePaths(List<String> paths) {
         return List.copyOf(new LinkedHashSet<>(paths));
+    }
+
+    private static final java.util.regex.Pattern FEEDBACK_PATH = java.util.regex.Pattern.compile(
+            "((?:src/(?:main|test)/[\\w/$.-]+?\\.(?:java|sql|properties|ya?ml|xml|json))|pom\\.xml)");
+    private static final java.util.regex.Pattern QUALIFIED_TEST = java.util.regex.Pattern.compile(
+            "\\b((?:[a-z_][\\w]*\\.)+)([A-Z][\\w$]*)#");
+    private static final java.util.regex.Pattern SIMPLE_CLASS = java.util.regex.Pattern.compile("\\b([A-Z][A-Za-z0-9]+)\\b");
+
+    /**
+     * Traces feedback back to the plan tasks that caused it: the files named in compiler errors and policy findings,
+     * the failing test classes, and the production class each failing test exercises ({@code FooTest} → {@code Foo}).
+     * A file several tasks touch is attributed to the last of them, whose version is the one in the workspace.
+     *
+     * @param tasks    plan tasks in order
+     * @param previous the previous implementation
+     * @param feedback the feedback text
+     * @return task id → the files that point to it; empty if nothing in the feedback maps to a task
+     */
+    static Map<String, List<String>> affectedTasks(List<Task> tasks, ChangeSet previous, String feedback) {
+        Set<String> known = new LinkedHashSet<>();
+        for (Task t : tasks) if (t.files() != null) known.addAll(t.files());
+        for (FileChange f : previous.files()) known.add(f.path());
+        Map<String, String> bySimpleName = new LinkedHashMap<>();
+        for (String k : known) if (k.endsWith(".java")) bySimpleName.putIfAbsent(k.substring(k.lastIndexOf('/') + 1, k.length() - 5), k);
+
+        Set<String> hits = new LinkedHashSet<>();
+        java.util.regex.Matcher m = FEEDBACK_PATH.matcher(feedback);
+        while (m.find()) {
+            String p = m.group(1);
+            for (String k : known) if (k.equals(p) || k.endsWith("/" + p) || p.endsWith("/" + k) || p.equals(k)) hits.add(k);
+        }
+        // class names are only trusted in the failure lines: the build output tail is full of framework frames
+        int tailAt = feedback.indexOf("build output tail");
+        String failureLines = tailAt < 0 ? feedback : feedback.substring(0, tailAt);
+        m = QUALIFIED_TEST.matcher(failureLines);
+        while (m.find()) {
+            String path = "src/test/java/" + m.group(1).replace('.', '/') + m.group(2) + ".java";
+            if (known.contains(path)) hits.add(path);
+            else if (bySimpleName.containsKey(m.group(2))) hits.add(bySimpleName.get(m.group(2)));
+        }
+        m = SIMPLE_CLASS.matcher(failureLines);
+        while (m.find()) if (bySimpleName.containsKey(m.group(1))) hits.add(bySimpleName.get(m.group(1)));
+        // a failing test also points at the class it tests
+        for (String h : List.copyOf(hits)) {
+            String simple = h.substring(h.lastIndexOf('/') + 1).replaceAll("\\.java$", "");
+            String subject = simple.replaceAll("(IntegrationTest|Tests|Test|IT)$", "");
+            if (h.contains("src/test/") && !subject.equals(simple) && bySimpleName.containsKey(subject)) hits.add(bySimpleName.get(subject));
+        }
+
+        // a file several tasks touch is attributed to the last of them: its version is the one in the workspace
+        Map<String, List<String>> byTask = new LinkedHashMap<>();
+        for (String h : hits) {
+            Task owner = null;
+            for (Task t : tasks) if (t.files() != null && t.files().contains(h)) owner = t;
+            if (owner != null) byTask.computeIfAbsent(owner.id(), k -> new ArrayList<>()).add(h);
+        }
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        for (Task t : tasks) if (byTask.containsKey(t.id())) out.put(t.id(), byTask.get(t.id()));
+        return out;
     }
 
     /** Last write wins per path, preserving first-seen order. */

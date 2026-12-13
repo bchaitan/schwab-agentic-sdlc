@@ -105,9 +105,9 @@ Main trade-offs:
   live model, and are labeled as such in every report. Live runs are non-deterministic.
 * **Generated tests run without isolation** beyond a timeout and the workspace directory.
 * **Implementation approval happens before tests** for HIGH-risk changes (see trade-offs).
-* **Implement retries restart the whole task list.** A failed implement attempt rolls back to the stage's
-  checkpoint and re-runs every task. Per-task checkpoints with resume would save LLM calls on long plans
-  (the live greenfield plan had 14 tasks).
+* **Only feedback retries are targeted.** When QA, security or a reviewer sends implement back, only the tasks
+  the failures trace to are re-run. A retry after an error inside the stage itself (e.g. every model declined a
+  task) still re-runs the task list from the start; per-task resume would save calls on long plans.
 * **Refusals are handled by a client-side provider chain.** When the primary model declines a request, the
   gateway retries on the fallback model and records both calls. The API's server-side fallback parameter
   is not used.

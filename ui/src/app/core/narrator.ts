@@ -96,6 +96,13 @@ export function narrate(e: RunEvent): Narration {
       return { ...base, tone: 'info', title: `Task ${p.task} implemented`,
         text: `The Software Engineer finished plan task ${p.task}${p.provider ? ` (served by ${p.provider})` : ''} and wrote ${list(p.files).length} file(s) into the workspace.`,
         detail: list(p.files).slice(0, 8) };
+    case 'TARGETED_RETRY':
+      return p.fallback
+        ? { ...base, tone: 'warn', title: 'Redoing every task',
+            text: `The feedback did not point to a file or test that a specific task owns, so the Software Engineer redoes all tasks: ${list(p.tasks).join(', ')}.` }
+        : { ...base, tone: 'info', title: `Fixing only ${list(p.tasks).join(', ')}`,
+            text: `The Software Engineer traced the failures back to the tasks that own the failing files and tests, restored the previous implementation and re-runs only ${list(p.tasks).join(', ')}.${list(p.kept).length ? ` Tasks ${list(p.kept).join(', ')} are kept as they were.` : ''}`,
+            detail: Object.entries(p.evidence ?? {}).map(([t, files]) => `${t} ← ${list(files).map((f: string) => f.split('/').pop()).join(', ')}`) };
     case 'TASK_CHECK':
       return { ...base, tone: p.ok ? 'ok' : 'warn',
         title: p.ok ? `Task ${p.task} checked: build and tests pass` : `Task ${p.task} check failed${p.round ? ` (after fix ${p.round})` : ''}`,

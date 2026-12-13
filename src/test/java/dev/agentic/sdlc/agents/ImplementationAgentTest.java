@@ -2,6 +2,7 @@ package dev.agentic.sdlc.agents;
 
 import dev.agentic.sdlc.model.Artifacts.ChangeSet;
 import dev.agentic.sdlc.model.Artifacts.FileChange;
+import dev.agentic.sdlc.model.Artifacts.Task;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -20,5 +21,39 @@ class ImplementationAgentTest {
                 new FileChange("src/test/java/a/MutableClock.java", "CREATE", "class MutableClock {}"),
                 new FileChange("src/test/java/a/OldTest.java", "DELETE", "")), List.of());
         assertThat(ImplementationAgent.testClasses(cs)).containsExactly("LinkServiceTest", "ApiIT");
+    }
+
+    static Task task(String id, String... files) {
+        return new Task(id, id, "", List.of(), List.of(files), List.of(), "LOW");
+    }
+
+    @Test
+    void tracesQaFailuresBackToTheTasksThatOwnTheFiles() {
+        List<Task> tasks = List.of(
+                task("T1", "pom.xml", "src/main/java/a/App.java"),
+                task("T2", "src/main/java/a/LinkService.java", "src/test/java/a/LinkServiceTest.java"),
+                task("T3", "src/main/java/a/web/LinkController.java", "src/test/java/a/web/LinkApiIntegrationTest.java"));
+        ChangeSet prev = new ChangeSet("T1: x\nT2: y\nT3: z", List.of(), List.of());
+
+        // a failing integration test: its own task, found via the qualified test name
+        assertThat(ImplementationAgent.affectedTasks(tasks, prev,
+                "test gate failed:\n- a.web.LinkApiIntegrationTest#propagatesRequestId: expected header"))
+                .containsOnlyKeys("T3");
+
+        // a compile error in a production file owned by T2
+        assertThat(ImplementationAgent.affectedTasks(tasks, prev,
+                "build failed; [ERROR] /tmp/run/workspace/src/main/java/a/LinkService.java:[12,5] cannot find symbol"))
+                .containsOnlyKeys("T2");
+
+        // a file two tasks touch belongs to the later one; a failing test also points at the class it tests
+        List<Task> shared = List.of(task("T1", "src/main/java/a/LinkService.java", "src/test/java/a/LinkServiceTest.java"),
+                task("T2", "src/main/java/a/Link.java"),
+                task("T3", "src/main/java/a/LinkService.java", "src/test/java/a/LinkServiceTest.java"));
+        assertThat(ImplementationAgent.affectedTasks(shared, prev,
+                "2 test(s) failed\n- a.LinkServiceTest#expired: boom\nbuild output tail:\n at a.Link.of(Link.java:3)"))
+                .containsOnlyKeys("T3");
+
+        // nothing traceable: empty, so the caller redoes every task
+        assertThat(ImplementationAgent.affectedTasks(tasks, prev, "change of 7643 lines exceeds the limit")).isEmpty();
     }
 }
