@@ -336,6 +336,12 @@ hand artifacts to each other. It is built for presenting to stakeholders.</p>
 and every earlier version in <code>artifacts/history/</code>, <code>decisions.json</code>, <code>approvals.json</code>, <code>llm-calls.json</code>,
 <code>metrics.json</code>, <code>audit-log.json</code>, <code>git-log.txt</code> and <code>requirement.txt</code>. The same is available at
 <code>GET /api/runs/&lt;run-id&gt;/download</code>.</p>
+<h3>Downloading artifacts at an approval checkpoint</h3>
+<p>Whenever a stage stops for human approval, its approval card on <b>Live pipeline</b> has <b>⬇ Download artifacts for review</b>.
+It downloads <code>&lt;run-id&gt;-&lt;stage&gt;-review.zip</code> with everything produced so far (same contents as above) plus
+<code>UNDER-REVIEW-&lt;stage&gt;.json</code> (the artifact you are approving) and <code>UNDER-REVIEW.txt</code> (why approval is needed,
+including the risk level). At any other point the run bar offers <b>Download artifacts so far</b>. API:
+<code>GET /api/runs/&lt;run-id&gt;/download?stage=&lt;stage&gt;</code>.</p>
 <h3>Seeing the requirement, and submitting your own</h3>
 <ul>
   <li>Every run shows a <b>Requirement submitted</b> card above the graph. It updates as the run goes: answers to clarifying

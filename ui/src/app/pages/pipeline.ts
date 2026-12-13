@@ -147,9 +147,8 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
               <span class="grow"></span>
               <button (click)="stopLive()" [disabled]="!liveDetail()?.busy">⏹ Safe-stop</button>
               <a class="btn" [routerLink]="['/results']" [queryParams]="{ run: liveRunId() }">Results</a>
-              @if (liveDetail()?.run?.status === 'COMPLETED') {
-                <a class="btn primary" [href]="api.downloadUrl(liveRunId()!)" download title="Code, report, every artifact version, decisions, approvals, model calls and audit log">⬇ Download ZIP</a>
-              }
+              <a class="btn" [class.primary]="liveDetail()?.run?.status === 'COMPLETED'" [href]="api.downloadUrl(liveRunId()!)" download
+                 title="Code, report, every artifact version, decisions, approvals, model calls and audit log">⬇ {{ liveDetail()?.run?.status === 'COMPLETED' ? 'Download ZIP' : 'Download artifacts so far' }}</a>
               <button (click)="newLive()">New run</button>
             </div>
           }
@@ -234,7 +233,9 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
                 @case ('approval') {
                   <h3>{{ stageLabel(a.stage) }} needs your approval (risk {{ a.risk }})</h3>
                   <ul>@for (r of a.reasons; track $index) { <li>{{ r }}</li> }</ul>
-                  <p class="muted small">Inspect the artifact on the right before deciding. Reject sends your note back to the agent.</p>
+                  <p class="muted small">Inspect the artifact on the right before deciding. Reject sends your note back to the agent.
+                    <a class="btn small-btn" [href]="api.downloadUrl(liveRunId()!, a.stage)" download
+                       title="The artifact under review plus everything produced so far: code, earlier artifacts, decisions, report and audit log">⬇ Download artifacts for review</a></p>
                   <div class="row">
                     <input [(ngModel)]="approver" placeholder="Your name" class="w140" />
                     <input [(ngModel)]="note" placeholder="Note (required to reject)" class="grow" />

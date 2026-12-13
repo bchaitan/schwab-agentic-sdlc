@@ -131,7 +131,7 @@ public final class ApiServer {
             get("/api/runs/([^/]+)/llm", (m, b, q) -> store.llmCalls(m.group(1))),
             get("/api/runs/([^/]+)/report", (m, b, q) -> report(m.group(1))),
             get("/api/runs/([^/]+)/commits", (m, b, q) -> commits(m.group(1))),
-            get("/api/runs/([^/]+)/download", (m, b, q) -> download(m.group(1))),
+            get("/api/runs/([^/]+)/download", (m, b, q) -> download(m.group(1), q.get("stage"))),
             get("/api/audit/verify", (m, b, q) -> verifyAudit()),
             post("/api/runs/([^/]+)/approve", (m, b, q) -> decide(m.group(1), b, true)),
             post("/api/runs/([^/]+)/reject", (m, b, q) -> decide(m.group(1), b, false)),
@@ -489,12 +489,20 @@ public final class ApiServer {
      * the latest artifact of each stage and every earlier version, decisions, approvals, model calls,
      * metrics, the run's audit log and the workspace git history.
      *
-     * @param runId run id
-     * @return the ZIP as a download named {@code <run-id>.zip}
+     * <p>Works at any point in a run. When {@code reviewStage} is given (from an approval checkpoint), the artifact
+     * waiting for approval is also placed at the top as {@code UNDER-REVIEW-<stage>.json} together with the reasons
+     * approval is needed, and the file is named {@code <run-id>-<stage>-review.zip}.
+     *
+     * @param runId       run id
+     * @param reviewStage stage being reviewed, or {@code null}
+     * @return the ZIP as a download
      * @throws Exception if the report cannot be written or git cannot run
      */
-    private Download download(String runId) throws Exception {
+    private Download download(String runId, String reviewStage) throws Exception {
         RunStore.RunRow run = store.run(runId).orElseThrow(() -> new NoSuchElementException("no such run: " + runId));
+        if (reviewStage != null && !graph.topologicalOrder().contains(reviewStage)) {
+            throw new IllegalArgumentException("unknown stage " + reviewStage);
+        }
         Path runDir = home.resolve("runs").resolve(runId);
         Path reportFile = RunReport.write(store, graph, runId, runDir);
         Workspace ws = new Workspace(Path.of(run.workspace()));
@@ -518,6 +526,19 @@ public final class ApiServer {
                     requirement.txt        the final requirement, with clarification answers
                     """.formatted(runId, run.scenario(), run.mode(), run.status()));
             zipEntry(zip, root + "REPORT.md", Files.readString(reportFile));
+            if (reviewStage != null) {
+                RunStore.StageRow row = store.stage(runId, reviewStage);
+                if (row.artifactHash() != null) store.artifactJson(runId, row.artifactHash()).ifPresent(j ->
+                        zipEntry(zip, root + "UNDER-REVIEW-" + reviewStage + ".json", Json.pretty(Json.readTree(j))));
+                List<RunStore.ApprovalRow> pending = store.approvals(runId).stream()
+                        .filter(a -> a.stage().equals(reviewStage) && a.status().equals("PENDING")).toList();
+                StringBuilder why = new StringBuilder("Stage under review: " + reviewStage + " (status " + row.status()
+                        + ", risk " + row.risk() + ")\n\nWhy approval is needed:\n");
+                pending.forEach(a -> Json.readTree(a.reasons()).forEach(r -> why.append("- ").append(r.asText()).append('\n')));
+                why.append("\nThe artifact under review is UNDER-REVIEW-").append(reviewStage).append(".json; everything produced")
+                        .append(" so far (code, earlier artifacts, decisions, audit log) is in the rest of this archive.\n");
+                zipEntry(zip, root + "UNDER-REVIEW.txt", why.toString());
+            }
             StringBuilder req = new StringBuilder(run.requirement()).append("\n");
             run.clarifications().forEach((k, v) -> req.append("\n").append(k).append(": ").append(v));
             zipEntry(zip, root + "requirement.txt", req.toString());
@@ -544,7 +565,7 @@ public final class ApiServer {
                 }
             }
         }
-        return new Download(buf.toByteArray(), "application/zip", runId + ".zip");
+        return new Download(buf.toByteArray(), "application/zip", runId + (reviewStage == null ? "" : "-" + reviewStage + "-review") + ".zip");
     }
 
     /**
