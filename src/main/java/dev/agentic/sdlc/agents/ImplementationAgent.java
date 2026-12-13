@@ -79,6 +79,7 @@ public final class ImplementationAgent implements Agent {
                         "evidence", evidence, "fallback", false));
             }
         }
+        Map<String, Set<String>> stillFailing = new LinkedHashMap<>();
         for (Task task : toRun) {
             ctx.checkpointSafeStop();
             List<String> why = evidence.getOrDefault(task.id(), List.of());
@@ -112,8 +113,14 @@ public final class ImplementationAgent implements Agent {
             record(ctx, task, r, all, decisions, summaries, providers);
             ctx.event("TASK_COMPLETED", Map.of("task", task.id(), "files", r.value().files().stream().map(FileChange::path).toList(),
                     "provider", r.provider()));
-            if (check) checkAndFix(ctx, task, ordered, fixSystem, r.value(), all, decisions, summaries, providers);
+            if (check) {
+                Set<String> failing = checkAndFix(ctx, task, ordered, fixSystem, r.value(), all, decisions, summaries, providers);
+                if (failing != null) stillFailing.put(task.id(), failing);
+            }
         }
+        // a task's tests can fail only because a later task had not been written yet (or had a bug a later fix
+        // repaired): check the failed tasks once more now that every task is in
+        if (!stillFailing.isEmpty()) recheck(ctx, stillFailing);
         ChangeSet merged = new ChangeSet(String.join("\n", summaries), dedupe(all), decisions);
         return StageOutput.of(merged, decisions, String.join(",", providers))
                 .withMetadata(Map.of("changedPaths", merged.files().stream().map(FileChange::path).toList()));
@@ -142,9 +149,9 @@ public final class ImplementationAgent implements Agent {
      * those tests fail, the same task is sent back to the model with the failures (up to {@link #MAX_FIX_ROUNDS}
      * times). A task that still fails does not stop the stage: the QA Engineer's full test run is the gate.
      */
-    private void checkAndFix(StageContext ctx, Task task, List<Task> planTasks, String system, ChangeSet first, List<FileChange> all,
-                             List<Decision> decisions, List<String> summaries, Set<String> providers) {
-        if (!ctx.workspace().exists("pom.xml")) return;
+    private Set<String> checkAndFix(StageContext ctx, Task task, List<Task> planTasks, String system, ChangeSet first, List<FileChange> all,
+                                    List<Decision> decisions, List<String> summaries, Set<String> providers) {
+        if (!ctx.workspace().exists("pom.xml")) return null;
         Set<String> testClasses = new LinkedHashSet<>(testClasses(first));
         for (int round = 0; ; round++) {
             ctx.checkpointSafeStop();
@@ -157,7 +164,7 @@ public final class ImplementationAgent implements Agent {
             } catch (Exception e) {
                 ctx.event("TASK_CHECK", Map.of("task", task.id(), "round", round, "ok", false, "skipped", true,
                         "summary", "build could not start: " + e.getMessage()));
-                return;
+                return null;
             }
             String what = testClasses.isEmpty() ? "compiled (no tests in this task)"
                     : "compiled; " + (res.total() - res.failed() - res.errors() - res.skipped()) + " of " + res.total() + " task tests passed";
@@ -171,10 +178,14 @@ public final class ImplementationAgent implements Agent {
             ev.put("durationMs", res.durationMs());
             ev.put("summary", res.ok() ? what : String.join("; ", res.failures().stream().limit(5).toList()));
             ctx.event("TASK_CHECK", ev);
-            if (res.ok() || round >= MAX_FIX_ROUNDS) return;
+            if (res.ok()) return null;
+            if (round >= MAX_FIX_ROUNDS) return testClasses;
 
             List<String> related = new ArrayList<>(referencedFiles(ctx, res));
             related.addAll(task.files() == null ? List.of() : task.files());
+            // the bug may be in code this task builds on (an earlier task's controller, DTO or config): show it too,
+            // and allow the fix to change it
+            related.addAll(contextFiles(task, planTasks, dedupePaths(related), ctx.workspace().listFiles(), ctx.workspace()::read));
             related = dedupePaths(related);
             String user = LlmAgents.section("FAILURES TO FIX (the build/test check after task " + task.id() + (round > 0 ? ", fix " + round : "") + ")",
                             "- " + String.join("\n- ", res.failures()))
@@ -191,13 +202,48 @@ public final class ImplementationAgent implements Agent {
                 // no model could produce a fix (or a replay has none recorded): leave it to the QA stage's feedback loop
                 ctx.event("TASK_CHECK", Map.of("task", task.id(), "round", round + 1, "ok", false, "skipped", true,
                         "summary", "no fix produced (" + e.kind() + "); the QA stage will report it"));
-                return;
+                return testClasses;
             }
             fix = onlySeenFiles(ctx, task, fix, related);
+            if (fix.value().files().isEmpty()) {
+                // another round with the same input would not help either: stop paying for it
+                ctx.event("TASK_CHECK", Map.of("task", task.id(), "round", round + 1, "ok", false, "skipped", true,
+                        "summary", "the fix changed no files; the task is checked again after the last task, then by QA"));
+                return testClasses;
+            }
             record(ctx, task, fix, all, decisions, summaries, providers);
             testClasses.addAll(testClasses(fix.value()));
             ctx.event("TASK_FIXED", Map.of("task", task.id(), "round", round + 1,
                     "files", fix.value().files().stream().map(FileChange::path).toList(), "provider", fix.provider()));
+        }
+    }
+
+    /**
+     * Runs the tests of tasks whose check still failed, once, after every task has been written. Their failures may
+     * have been caused by a task that came later (or fixed by one), so this shows which failures are real before QA.
+     */
+    private void recheck(StageContext ctx, Map<String, Set<String>> failing) {
+        for (Map.Entry<String, Set<String>> e : failing.entrySet()) {
+            ctx.checkpointSafeStop();
+            List<String> args = e.getValue().isEmpty() ? List.of("test-compile")
+                    : List.of("-Dtest=" + String.join(",", e.getValue()), "-Dsurefire.failIfNoSpecifiedTests=false", "test");
+            MavenRunner.Result res;
+            try {
+                res = MavenRunner.run(ctx.config().mavenCommand(), ctx.workspace().root(), args, ctx.config().testTimeout());
+            } catch (Exception ex) {
+                return;
+            }
+            Map<String, Object> ev = new LinkedHashMap<>();
+            ev.put("task", e.getKey());
+            ev.put("round", "recheck");
+            ev.put("ok", res.ok());
+            ev.put("tests", List.copyOf(e.getValue()));
+            ev.put("total", res.total());
+            ev.put("failed", res.failed() + res.errors());
+            ev.put("durationMs", res.durationMs());
+            ev.put("summary", res.ok() ? "passes now that all tasks are written: " + (res.total() - res.skipped()) + " of " + res.total() + " task tests passed"
+                    : String.join("; ", res.failures().stream().limit(5).toList()));
+            ctx.event("TASK_CHECK", ev);
         }
     }
 

@@ -126,6 +126,12 @@ export function narrate(e: RunEvent): Narration {
         text: `The model tried to change existing file(s) it had not been shown. Rewriting a file from memory drops methods other code relies on, so these edits were discarded. If the change was needed, the next check names the file and it is shown to the model.`,
         detail: list(p.files) };
     case 'TASK_CHECK':
+      if (p.round === 'recheck') return { ...base, tone: p.ok ? 'ok' : 'warn',
+        title: p.ok ? `Task ${p.task} re-checked: now passes` : `Task ${p.task} re-checked: still failing`,
+        text: p.ok ? `With every task written, task ${p.task}'s tests pass: its earlier failure came from code a later task wrote or fixed.`
+          : `With every task written, task ${p.task}'s tests still fail. The QA Engineer will report it and only the tasks involved are redone.`,
+        detail: [String(p.summary ?? '')] };
+      if (p.skipped) return { ...base, tone: 'warn', title: `Task ${p.task}: no further fix`, text: String(p.summary ?? ''), detail: [] };
       return { ...base, tone: p.ok ? 'ok' : 'warn',
         title: p.ok ? `Task ${p.task} checked: build and tests pass` : `Task ${p.task} check failed${p.round ? ` (after fix ${p.round})` : ''}`,
         text: p.ok
