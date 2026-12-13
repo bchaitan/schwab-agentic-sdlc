@@ -116,4 +116,49 @@ class ProvidersTest {
         assertThatThrownBy(() -> ProviderCatalog.validateMode("openai:bad model!")).isInstanceOf(IllegalArgumentException.class);
         assertThat(ProviderCatalog.describe().toString()).doesNotContain("test-openai-key");
     }
+
+    @Test
+    void springAiOpenAiReturnsTypedArtifactWithNativeSchema() throws Exception {
+        reply = "{\"id\":\"c1\",\"object\":\"chat.completion\",\"created\":1,\"model\":\"gpt-test\",\"choices\":[{\"index\":0,"
+                + "\"message\":{\"role\":\"assistant\",\"content\":" + quote(spec()) + "},\"finish_reason\":\"stop\"}],"
+                + "\"usage\":{\"prompt_tokens\":120,\"completion_tokens\":800,\"total_tokens\":920}}";
+        LlmResult<RequirementSpec> r = new SpringAiProvider("openai", "gpt-test").generate(req(), RequirementSpec.class);
+        assertThat(r.value().title()).isEqualTo("URL shortener service (v1)");
+        assertThat(r.provider()).isEqualTo("openai:gpt-test");
+        assertThat(r.outputTokens()).isEqualTo(800);
+        assertThat(lastAuth.get()).isEqualTo("Bearer test-openai-key");
+        assertThat(lastBody.get()).contains("json_schema").contains("problemStatement").doesNotContain("$defs");
+    }
+
+    @Test
+    void springAiMapsRefusalsAndApiErrors() {
+        reply = "{\"id\":\"c1\",\"object\":\"chat.completion\",\"created\":1,\"model\":\"gpt-test\",\"choices\":[{\"index\":0,"
+                + "\"message\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":\"content_filter\"}]}";
+        assertThatThrownBy(() -> new SpringAiProvider("openai", "m").generate(req(), RequirementSpec.class))
+                .isInstanceOfSatisfying(LlmException.class, e -> assertThat(e.kind()).isEqualTo(LlmException.Kind.REFUSAL));
+        status = 401;
+        reply = "{\"error\":{\"message\":\"Incorrect API key provided\"}}";
+        assertThatThrownBy(() -> new SpringAiProvider("openai", "m").generate(req(), RequirementSpec.class))
+                .isInstanceOfSatisfying(LlmException.class, e -> {
+                    assertThat(e.kind()).isEqualTo(LlmException.Kind.UNAVAILABLE);
+                    assertThat(e.getMessage()).contains("401").doesNotContain("test-openai-key");
+                });
+    }
+
+    @Test
+    void springAiGeminiReturnsTypedArtifact() throws Exception {
+        reply = "{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"role\":\"model\",\"parts\":[{\"text\":" + quote(spec()) + "}]}}],"
+                + "\"usageMetadata\":{\"promptTokenCount\":90,\"candidatesTokenCount\":700},\"modelVersion\":\"gemini-test\"}";
+        LlmResult<RequirementSpec> r = new SpringAiProvider("gemini", "gemini-test").generate(req(), RequirementSpec.class);
+        assertThat(r.value().functional()).isNotEmpty();
+        assertThat(r.inputTokens()).isEqualTo(90);
+        assertThat(lastAuth.get()).isEqualTo("test-gemini-key");
+    }
+
+    @Test
+    void catalogUsesSpringAiByDefault() {
+        assertThat(ProviderCatalog.chain("claude", null)).allMatch(p -> p instanceof SpringAiProvider)
+                .extracting(LlmProvider::name)
+                .containsExactly("claude:claude-opus-5-5", "claude:claude-sonnet-5-5", "claude:claude-opus-4-8");
+    }
 }

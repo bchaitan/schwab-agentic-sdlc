@@ -57,7 +57,7 @@ Key ideas:
 | Wrong interpretation of a vague request | Ambiguities classified BLOCKING / NON_BLOCKING; blocking ones pause the run; assumptions are recorded and resurfaced at release | – |
 | Stale approvals after changes | Approvals are tied to artifact hashes and voided when the subgraph is re-planned or re-implemented | – |
 | Tampering with history | Hash-chained audit log with verification command | Ship events to an append-only external store (WORM/S3 object lock) |
-| Provider outage or refusal | Anthropic server-side refusal fallback on each call, then the client chain (Opus 5.5 → Sonnet 5.5 → Opus 4.8, or → replay), every fallback audited | Circuit breaker per provider |
+| Provider outage or refusal | Fallback chain (Opus 5.5 → Sonnet 5.5 → Opus 4.8, or → replay), every fallback audited | Circuit breaker per provider |
 
 Main trade-offs:
 
@@ -98,7 +98,7 @@ Main trade-offs:
 * **No approver authentication.** Approvals come from the CLI or the local web console; no SSO, chat or ticketing integration.
 * **OpenAI and Gemini verified against API mocks only.** The providers are covered by unit tests and a browser run against a
   local mock of each API; the full live runs so far used Claude. Prompts were written for Claude, so other models may
-  need prompt tuning, and they get the schema through JSON mode rather than strict structured outputs.
+  need prompt tuning.
 * **Java-specific repo analysis.** `RepoMap` is regex-based; other languages need tree-sitter/LSP.
 * **Heuristic security scanning.** Not a substitute for SAST/SCA tools in CI.
 * **Replay fixtures are curated.** They are reference outputs written for reproducibility, not recordings of the

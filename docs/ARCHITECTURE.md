@@ -8,7 +8,7 @@
 final quality.
 
 Implementation: Java 17, a single Maven module (`dev.agentic.sdlc`), Claude through the official
-Anthropic Java SDK, SQLite for state, git for workspace checkpoints, picocli for the CLI.
+Spring AI 2.1 for model calls (Anthropic, OpenAI, Google GenAI), SQLite for state, git for workspace checkpoints, picocli for the CLI.
 
 ---
 
@@ -160,7 +160,7 @@ SUCCEEDED ─(upstream artifact hash changed)─► STALE ─► re-run (approva
 | Control | Mechanism |
 |---|---|
 | Bounded retries | `StageSpec.maxAttempts` (requirements/design/plan 2, implement 3, checkers 1); exponential backoff (250 ms → 4 s) on errors; each retry gets the error or gate report as feedback |
-| Fallback | `LlmGateway` provider chain per provider: Claude Opus 5.5 → Sonnet 5.5 → Opus 4.8 (each Claude call also opts into Anthropic's server-side refusal fallback, `fallbacks: "default"`, which re-serves a declined request on a suitable model inside the same call), GPT-6.3 Astra → GPT-6 Luna, Gemini 4 Argon → Gemini 3.8 Flash, or Opus → reference replay (`--mode hybrid`). Refusals, truncation and API errors fall through to the next provider; every fallback is an audit event |
+| Fallback | `LlmGateway` provider chain per provider: Claude Opus 5.5 → Sonnet 5.5 → Opus 4.8, GPT-6.3 Astra → GPT-6 Luna, Gemini 4 Argon → Gemini 3.8 Flash, or Opus → reference replay (`--mode hybrid`). Refusals, truncation and API errors fall through to the next provider; every fallback is an audit event |
 | Rollback | mutating stages run between a checkpoint commit and either a new commit or `git reset --hard`; used on gate failure, error, feedback loop, safe-stop, rejection and re-planning |
 | Safe-stop | `sdlc stop`, Ctrl-C (shutdown hook), wall-clock budget or LLM-call budget → stages stop at the next safe point (between tasks), roll back, become `HALTED`; `sdlc resume` continues |
 | Escalation | an exhausted budget marks the stage `FAILED` and the run waits for a human; `sdlc retry <run> <stage>` grants a fresh budget with an operator note |
@@ -269,11 +269,16 @@ from the API are bundled as JSON, so the console can replay them without the bac
 
 ```
 agents ──> LlmGateway (budget, fallback chain, audit of every call)
-              ├─ ClaudeProvider   Anthropic Java SDK, structured outputs
-              ├─ OpenAiProvider   Responses API over HTTPS, JSON mode + generated JSON Schema
-              ├─ GeminiProvider   generateContent over HTTPS, JSON mode + generated JSON Schema
-              └─ FixtureProvider  reference replay
+              ├─ SpringAiProvider  (default) Spring AI ChatClient over AnthropicChatModel, OpenAiChatModel or
+              │                    GoogleGenAiChatModel; artifact schema set as native structured output,
+              │                    reply bound by ArtifactOutputConverter
+              ├─ ClaudeProvider / OpenAiProvider / GeminiProvider   direct clients (SDLC_LLM_CLIENT=direct)
+              └─ FixtureProvider   reference replay
 ```
+
+Spring AI is used as a library, not as a Spring Boot application: the engine, store and web console stay
+framework-free, and the gateway keeps the cross-cutting concerns Spring AI does not model the way this pipeline needs
+(fallback across models on refusal, a per-run call budget, a hash-chained audit entry per call).
 
 `ProviderCatalog` maps a run mode (`claude`, `openai:gpt-6.2-sol`, `gemini`, ...) to a chain of a primary and a
 fallback model. Every provider returns the same typed artifact record and maps refusals, safety stops,

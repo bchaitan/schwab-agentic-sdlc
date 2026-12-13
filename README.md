@@ -79,15 +79,17 @@ export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GEMINI_API_KEY; never put a
 | `--mode` | Providers (fallback chain) |
 |---|---|
 | `fixture` | reference replay of curated outputs (deterministic, no key, used by `demo.sh`) |
-| `claude[:model]` | Claude Opus 5.5 → Claude Sonnet 5.5 → Claude Opus 4.8 (Anthropic Java SDK, structured outputs, server-side refusal fallback enabled) |
-| `openai[:model]` | GPT-6.3 Astra → GPT-6 Luna (Responses API over HTTPS, JSON mode + schema) |
-| `gemini[:model]` | Gemini 4 Argon → Gemini 3.8 Flash (Gemini API over HTTPS, JSON mode + schema) |
+| `claude[:model]` | Claude Opus 5.5 → Claude Sonnet 5.5 → Claude Opus 4.8 (Spring AI Anthropic) |
+| `openai[:model]` | GPT-6.3 Astra → GPT-6 Luna (Spring AI OpenAI) |
+| `gemini[:model]` | Gemini 4 Argon → Gemini 3.8 Flash (Spring AI Google GenAI) |
 | `hybrid` | Claude Opus 5.5 → reference replay |
 | `auto` (default) | first provider with a key set, else `fixture` |
 
-Claude uses structured outputs (the artifact records are the JSON schema). OpenAI and Gemini get the same
-records as a generated JSON Schema with JSON output mode, and the reply is parsed and validated into the same
-record type, so agents, gates and approvals do not change. Refusals, safety stops, truncation, bad keys and
+Model calls go through **Spring AI 2.1** (`ChatClient` over Spring AI's Anthropic, OpenAI and Google GenAI chat
+models). Each artifact record is turned into a JSON Schema and set as the model's native structured-output schema,
+and the reply is bound back to the same record type, so agents, gates and approvals do not change. The orchestrator
+keeps its own fallback chain, budget and audit around Spring AI. Setting `SDLC_LLM_CLIENT=direct` switches back to
+the earlier direct clients (Anthropic Java SDK, OpenAI Responses API, Gemini REST), which remain in the code. Refusals, safety stops, truncation, bad keys and
 rate limits are mapped to the same failure kinds for every provider. Every call is logged with provider, model,
 tokens and latency, and labeled in the report as live or replay. Model names change often: the console can list
 the models your key can use, and any model name can be typed in.
@@ -118,7 +120,7 @@ src/main/java/dev/agentic/sdlc/
   engine/      Orchestrator (scheduler, retries, feedback edge, approvals, re-plan, safe-stop), Gates, ApprovalBroker
   agents/      LLM agents (requirements, impact, design, plan, implementation, docs), RepoMap,
                deterministic agents (test via Maven, security via policy engine, release checklist)
-  llm/         LlmGateway (fallback chain, budget, telemetry), ClaudeProvider (Anthropic Java SDK), FixtureProvider
+  llm/         LlmGateway (fallback chain, budget, telemetry), SpringAiProvider (Spring AI ChatClient for Claude, OpenAI, Gemini), direct clients, FixtureProvider
   policy/      PolicyEngine (security, compliance, change control), RiskAssessor
   store/       RunStore (SQLite: state, artifacts, decisions, approvals, hash-chained audit, LLM calls)
   workspace/   Workspace (git checkpoints, rollback, path sandbox)

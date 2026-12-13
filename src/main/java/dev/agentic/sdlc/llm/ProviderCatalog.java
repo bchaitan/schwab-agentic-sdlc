@@ -109,7 +109,7 @@ public final class ProviderCatalog {
     public static List<LlmProvider> chain(String mode, Path fixtures) {
         String p = providerOf(mode);
         if (p.equals("fixture")) return List.of(new FixtureProvider(fixtures));
-        if (p.equals("hybrid")) return List.of(new ClaudeProvider("claude-opus-5-5"), new FixtureProvider(fixtures));
+        if (p.equals("hybrid")) return List.of(create("claude", "claude-opus-5-5"), new FixtureProvider(fixtures));
         Info info = info(p);
         int i = mode.indexOf(':');
         String primary = i < 0 ? info.defaultModel() : mode.substring(i + 1);
@@ -123,9 +123,14 @@ public final class ProviderCatalog {
     /**
      * @param provider provider id
      * @param model    model id
-     * @return a provider instance for that model
+     * @return a provider instance for that model: Spring AI by default, the direct client when
+     *         {@code SDLC_LLM_CLIENT=direct} (or {@code -Dsdlc.llm.client=direct})
      */
     static LlmProvider create(String provider, String model) {
+        // model calls go through Spring AI; SDLC_LLM_CLIENT=direct switches back to the vendor SDK / REST clients
+        if (!"direct".equalsIgnoreCase(System.getProperty("sdlc.llm.client", System.getenv("SDLC_LLM_CLIENT")))) {
+            return new SpringAiProvider(provider, model);
+        }
         return switch (provider) {
             case "claude" -> new ClaudeProvider(model);
             case "openai" -> new OpenAiProvider(model);
