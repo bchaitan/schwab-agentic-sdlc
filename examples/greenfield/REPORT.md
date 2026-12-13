@@ -206,9 +206,9 @@ CHANGELOG.md                                       |  9 +++
 
 | Stage | Risk | Why | Status | By | Note |
 |---|---|---|---|---|---|
-| plan | HIGH | task T1 self-assessed MEDIUM; task T1 touches sensitive path pom.xml; task T1 touches sensitive path src/main/resources/schema.sql; task T1 touches sensitive path src/main/java/dev/agentic/shortener/config/ShortenerProperties.java; task T1 touches sensitive path src/main/java/dev/agentic/shortener/config/ClockConfig.java; task T2 self-assessed MEDIUM; task T3 self-assessed MEDIUM; task T4 self-assessed MEDIUM; task T5 self-assessed MEDIUM; task T6 self-assessed MEDIUM | APPROVED | gayatri | new service; plan reviewed |
-| implement | HIGH | production/test code changed; 933 changed lines > 400; sensitive path changed: pom.xml; sensitive path changed: src/main/java/dev/agentic/shortener/config/ClockConfig.java; sensitive path changed: src/main/java/dev/agentic/shortener/config/ShortenerProperties.java; sensitive path changed: src/main/resources/schema.sql | APPROVED | gayatri | initial implementation reviewed |
-| release_review | MEDIUM | release always requires human sign-off; READY FOR HUMAN SIGN-OFF | APPROVED | gayatri | v1.0.0 ready |
+| plan | HIGH | task T1 self-assessed MEDIUM; task T1 touches sensitive path pom.xml; task T1 touches sensitive path src/main/resources/schema.sql; task T1 touches sensitive path src/main/java/dev/agentic/shortener/config/ShortenerProperties.java; task T1 touches sensitive path src/main/java/dev/agentic/shortener/config/ClockConfig.java; task T2 self-assessed MEDIUM; task T3 self-assessed MEDIUM; task T4 self-assessed MEDIUM; task T5 self-assessed MEDIUM; task T6 self-assessed MEDIUM | APPROVED | chaitanya | new service; plan reviewed |
+| implement | HIGH | production/test code changed; 933 changed lines > 400; sensitive path changed: pom.xml; sensitive path changed: src/main/java/dev/agentic/shortener/config/ClockConfig.java; sensitive path changed: src/main/java/dev/agentic/shortener/config/ShortenerProperties.java; sensitive path changed: src/main/resources/schema.sql | APPROVED | chaitanya | initial implementation reviewed |
+| release_review | MEDIUM | release always requires human sign-off; READY FOR HUMAN SIGN-OFF | APPROVED | chaitanya | v1.0.0 ready |
 
 ## 9. Decision lineage
 
@@ -235,12 +235,12 @@ CHANGELOG.md                                       |  9 +++
 | 2026-12-12 21:46:45 | STAGE_OUTPUT | plan | `{"riskReasons":["task T1 self-assessed MEDIUM","task T1 touches sensitive path pom.xml","task T1 touches sensitive path src/main/resources/schema.sql","task T1 touches sensitive...` |
 | 2026-12-12 21:46:45 | APPROVAL_REQUESTED | plan | `{"risk":"HIGH","reasons":["task T1 self-assessed MEDIUM","task T1 touches sensitive path pom.xml","task T1 touches sensitive path src/main/resources/schema.sql","task T1 touches...` |
 | 2026-12-12 21:46:45 | RUN_AWAITING_HUMAN |  | `{}` |
-| 2026-12-12 21:46:45 | APPROVAL_GRANTED | plan | `{"note":"new service; plan reviewed","approver":"gayatri"}` |
+| 2026-12-12 21:46:45 | APPROVAL_GRANTED | plan | `{"note":"new service; plan reviewed","approver":"chaitanya"}` |
 | 2026-12-12 21:46:45 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 21:46:46 | STAGE_OUTPUT | implement | `{"checkpoint":"7d1e6bda593b6472f1aca04dd64dffc4fbfe8eb4","attempt":1,"riskReasons":["production/test code changed","933 changed lines > 400","sensitive path changed: pom.xml","s...` |
 | 2026-12-12 21:46:46 | APPROVAL_REQUESTED | implement | `{"risk":"HIGH","reasons":["production/test code changed","933 changed lines > 400","sensitive path changed: pom.xml","sensitive path changed: src/main/java/dev/agentic/shortener...` |
 | 2026-12-12 21:46:46 | RUN_AWAITING_HUMAN |  | `{}` |
-| 2026-12-12 21:46:46 | APPROVAL_GRANTED | implement | `{"note":"initial implementation reviewed","approver":"gayatri"}` |
+| 2026-12-12 21:46:46 | APPROVAL_GRANTED | implement | `{"note":"initial implementation reviewed","approver":"chaitanya"}` |
 | 2026-12-12 21:46:46 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 21:46:46 | STAGE_OUTPUT | security_review | `{"provenance":"deterministic:policy-engine","riskReasons":[],"attempt":1,"checkpoint":"","risk":"LOW","artifact":"63579de5773653f1e1c986c0664de92ac09034b165e999454075dc19b64c6bd9"}` |
 | 2026-12-12 21:46:46 | STAGE_OUTPUT | docs | `{"provenance":"fixture:docs","riskReasons":[],"attempt":1,"checkpoint":"e60f6de86da61c8981ee36b7e71283cd92c19c7b","risk":"LOW","artifact":"e2c612c4635e4a2b8a07ddbc51602c1e4e2ff0...` |
@@ -248,7 +248,7 @@ CHANGELOG.md                                       |  9 +++
 | 2026-12-12 21:46:53 | STAGE_OUTPUT | release_review | `{"provenance":"deterministic:release-checklist","riskReasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"],"attempt":1,"checkpoint":"","risk":"MEDIUM","...` |
 | 2026-12-12 21:46:53 | APPROVAL_REQUESTED | release_review | `{"risk":"MEDIUM","reasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"]}` |
 | 2026-12-12 21:46:53 | RUN_AWAITING_HUMAN |  | `{}` |
-| 2026-12-12 21:46:53 | APPROVAL_GRANTED | release_review | `{"approver":"gayatri","note":"v1.0.0 ready"}` |
+| 2026-12-12 21:46:53 | APPROVAL_GRANTED | release_review | `{"approver":"chaitanya","note":"v1.0.0 ready"}` |
 | 2026-12-12 21:46:53 | RELEASE_TAGGED | release_review | `{"commit":"e60f6de86da61c8981ee36b7e71283cd92c19c7b","tag":"release/greenfield-mxky35u2-fd71"}` |
 | 2026-12-12 21:46:53 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 21:46:53 | RUN_COMPLETED |  | `{}` |

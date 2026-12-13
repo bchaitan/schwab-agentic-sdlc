@@ -10,7 +10,7 @@
    10 21:46:45 STAGE_OUTPUT             plan             {"riskReasons":["task T1 self-assessed MEDIUM","task T1 touches sensitive path pom.xml","task T1 touches sensitive path src/main/resource...
    11 21:46:45 APPROVAL_REQUESTED       plan             {"risk":"HIGH","reasons":["task T1 self-assessed MEDIUM","task T1 touches sensitive path pom.xml","task T1 touches sensitive path src/mai...
    12 21:46:45 RUN_AWAITING_HUMAN                        {}
-   13 21:46:45 APPROVAL_GRANTED         plan             {"note":"new service; plan reviewed","approver":"gayatri"}
+   13 21:46:45 APPROVAL_GRANTED         plan             {"note":"new service; plan reviewed","approver":"chaitanya"}
    14 21:46:45 RUN_EXECUTING                             {}
    15 21:46:45 STAGE_STARTED            implement        {"feedback":false,"attempt":1}
    16 21:46:46 TASK_COMPLETED           implement        {"task":"T1","files":["pom.xml","src/main/resources/application.properties","src/main/resources/schema.sql","src/main/java/dev/agentic/sh...
@@ -22,7 +22,7 @@
    22 21:46:46 STAGE_OUTPUT             implement        {"checkpoint":"7d1e6bda593b6472f1aca04dd64dffc4fbfe8eb4","attempt":1,"riskReasons":["production/test code changed","933 changed lines > 4...
    23 21:46:46 APPROVAL_REQUESTED       implement        {"risk":"HIGH","reasons":["production/test code changed","933 changed lines > 400","sensitive path changed: pom.xml","sensitive path chan...
    24 21:46:46 RUN_AWAITING_HUMAN                        {}
-   25 21:46:46 APPROVAL_GRANTED         implement        {"note":"initial implementation reviewed","approver":"gayatri"}
+   25 21:46:46 APPROVAL_GRANTED         implement        {"note":"initial implementation reviewed","approver":"chaitanya"}
    26 21:46:46 RUN_EXECUTING                             {}
    27 21:46:46 STAGE_STARTED            security_review  {"feedback":false,"attempt":1}
    28 21:46:46 STAGE_STARTED            test             {"feedback":false,"attempt":1}
@@ -34,7 +34,7 @@
    34 21:46:53 STAGE_OUTPUT             release_review   {"provenance":"deterministic:release-checklist","riskReasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"],"atte...
    35 21:46:53 APPROVAL_REQUESTED       release_review   {"risk":"MEDIUM","reasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"]}
    36 21:46:53 RUN_AWAITING_HUMAN                        {}
-   37 21:46:53 APPROVAL_GRANTED         release_review   {"approver":"gayatri","note":"v1.0.0 ready"}
+   37 21:46:53 APPROVAL_GRANTED         release_review   {"approver":"chaitanya","note":"v1.0.0 ready"}
    38 21:46:53 RELEASE_TAGGED           release_review   {"commit":"e60f6de86da61c8981ee36b7e71283cd92c19c7b","tag":"release/greenfield-mxky35u2-fd71"}
    39 21:46:53 RUN_EXECUTING                             {}
    40 21:46:53 RUN_COMPLETED                             {}

@@ -10,7 +10,7 @@
    50 21:46:54 STAGE_OUTPUT             plan             {"artifact":"8d365f6e7ef34980caa71144dd43ab63aa957645b40ed28885b70a3e9818513f","risk":"HIGH","checkpoint":"","attempt":1,"riskReasons":["...
    51 21:46:54 APPROVAL_REQUESTED       plan             {"reasons":["task T1 self-assessed MEDIUM","task T2 self-assessed HIGH","task T2 touches sensitive path src/main/resources/schema.sql","t...
    52 21:46:54 RUN_AWAITING_HUMAN                        {}
-   53 21:46:55 APPROVAL_GRANTED         plan             {"note":"schema change is additive","approver":"gayatri"}
+   53 21:46:55 APPROVAL_GRANTED         plan             {"note":"schema change is additive","approver":"chaitanya"}
    54 21:46:55 RUN_EXECUTING                             {}
    55 21:46:55 STAGE_STARTED            implement        {"feedback":false,"attempt":1}
    56 21:46:55 TASK_COMPLETED           implement        {"files":["src/main/java/dev/agentic/shortener/repository/LinkRepository.java","src/main/java/dev/agentic/shortener/service/CodeGenerator...
@@ -19,7 +19,7 @@
    59 21:46:55 STAGE_OUTPUT             implement        {"artifact":"8d3d6847c1093c9ad84f12575f49c0ca18b8611dbd181ec8d9bca36bdbacb3c8","provenance":"fixture:implement","riskReasons":["productio...
    60 21:46:55 APPROVAL_REQUESTED       implement        {"reasons":["production/test code changed","sensitive path changed: src/main/resources/schema.sql"],"risk":"HIGH"}
    61 21:46:55 RUN_AWAITING_HUMAN                        {}
-   62 21:46:55 APPROVAL_GRANTED         implement        {"note":"first draft reviewed","approver":"gayatri"}
+   62 21:46:55 APPROVAL_GRANTED         implement        {"note":"first draft reviewed","approver":"chaitanya"}
    63 21:46:55 RUN_EXECUTING                             {}
    64 21:46:55 STAGE_STARTED            security_review  {"feedback":false,"attempt":1}
    65 21:46:55 STAGE_STARTED            test             {"feedback":false,"attempt":1}
@@ -36,7 +36,7 @@
    76 21:47:02 STAGE_OUTPUT             implement        {"provenance":"fixture:implement","riskReasons":["production/test code changed","sensitive path changed: src/main/resources/schema.sql"],...
    77 21:47:02 APPROVAL_REQUESTED       implement        {"risk":"HIGH","reasons":["production/test code changed","sensitive path changed: src/main/resources/schema.sql"]}
    78 21:47:02 RUN_AWAITING_HUMAN                        {}
-   79 21:47:02 APPROVAL_GRANTED         implement        {"note":"re-review after test-driven fix","approver":"gayatri"}
+   79 21:47:02 APPROVAL_GRANTED         implement        {"note":"re-review after test-driven fix","approver":"chaitanya"}
    80 21:47:02 RUN_EXECUTING                             {}
    81 21:47:02 STAGE_STARTED            security_review  {"feedback":false,"attempt":1}
    82 21:47:02 STAGE_STARTED            test             {"feedback":false,"attempt":1}
@@ -48,7 +48,7 @@
    88 21:47:09 STAGE_OUTPUT             release_review   {"provenance":"deterministic:release-checklist","riskReasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"],"atte...
    89 21:47:09 APPROVAL_REQUESTED       release_review   {"reasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"],"risk":"MEDIUM"}
    90 21:47:09 RUN_AWAITING_HUMAN                        {}
-   91 21:47:09 APPROVAL_GRANTED         release_review   {"approver":"gayatri","note":"v1.1.0 ready"}
+   91 21:47:09 APPROVAL_GRANTED         release_review   {"approver":"chaitanya","note":"v1.1.0 ready"}
    92 21:47:10 RELEASE_TAGGED           release_review   {"tag":"release/brownfield-mxky3cvo-224c","commit":"206a261a71c59d0e433e72d44166e0a47ac6f75c"}
    93 21:47:10 RUN_EXECUTING                             {}
    94 21:47:10 RUN_COMPLETED                             {}

@@ -196,10 +196,10 @@ CHANGELOG.md                                       | 14 ++++
 
 | Stage | Risk | Why | Status | By | Note |
 |---|---|---|---|---|---|
-| plan | HIGH | task T1 self-assessed MEDIUM; task T2 self-assessed HIGH; task T2 touches sensitive path src/main/resources/schema.sql; task T3 self-assessed MEDIUM | APPROVED | gayatri | schema change is additive |
-| implement | HIGH | production/test code changed; sensitive path changed: src/main/resources/schema.sql | VOID | gayatri | first draft reviewed |
-| implement | HIGH | production/test code changed; sensitive path changed: src/main/resources/schema.sql | APPROVED | gayatri | re-review after test-driven fix |
-| release_review | MEDIUM | release always requires human sign-off; READY FOR HUMAN SIGN-OFF | APPROVED | gayatri | v1.1.0 ready |
+| plan | HIGH | task T1 self-assessed MEDIUM; task T2 self-assessed HIGH; task T2 touches sensitive path src/main/resources/schema.sql; task T3 self-assessed MEDIUM | APPROVED | chaitanya | schema change is additive |
+| implement | HIGH | production/test code changed; sensitive path changed: src/main/resources/schema.sql | VOID | chaitanya | first draft reviewed |
+| implement | HIGH | production/test code changed; sensitive path changed: src/main/resources/schema.sql | APPROVED | chaitanya | re-review after test-driven fix |
+| release_review | MEDIUM | release always requires human sign-off; READY FOR HUMAN SIGN-OFF | APPROVED | chaitanya | v1.1.0 ready |
 
 ## 9. Decision lineage
 
@@ -227,12 +227,12 @@ CHANGELOG.md                                       | 14 ++++
 | 2026-12-12 21:46:54 | STAGE_OUTPUT | plan | `{"artifact":"8d365f6e7ef34980caa71144dd43ab63aa957645b40ed28885b70a3e9818513f","risk":"HIGH","checkpoint":"","attempt":1,"riskReasons":["task T1 self-assessed MEDIUM","task T2 s...` |
 | 2026-12-12 21:46:54 | APPROVAL_REQUESTED | plan | `{"reasons":["task T1 self-assessed MEDIUM","task T2 self-assessed HIGH","task T2 touches sensitive path src/main/resources/schema.sql","task T3 self-assessed MEDIUM"],"risk":"HI...` |
 | 2026-12-12 21:46:54 | RUN_AWAITING_HUMAN |  | `{}` |
-| 2026-12-12 21:46:55 | APPROVAL_GRANTED | plan | `{"note":"schema change is additive","approver":"gayatri"}` |
+| 2026-12-12 21:46:55 | APPROVAL_GRANTED | plan | `{"note":"schema change is additive","approver":"chaitanya"}` |
 | 2026-12-12 21:46:55 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 21:46:55 | STAGE_OUTPUT | implement | `{"artifact":"8d3d6847c1093c9ad84f12575f49c0ca18b8611dbd181ec8d9bca36bdbacb3c8","provenance":"fixture:implement","riskReasons":["production/test code changed","sensitive path cha...` |
 | 2026-12-12 21:46:55 | APPROVAL_REQUESTED | implement | `{"reasons":["production/test code changed","sensitive path changed: src/main/resources/schema.sql"],"risk":"HIGH"}` |
 | 2026-12-12 21:46:55 | RUN_AWAITING_HUMAN |  | `{}` |
-| 2026-12-12 21:46:55 | APPROVAL_GRANTED | implement | `{"note":"first draft reviewed","approver":"gayatri"}` |
+| 2026-12-12 21:46:55 | APPROVAL_GRANTED | implement | `{"note":"first draft reviewed","approver":"chaitanya"}` |
 | 2026-12-12 21:46:55 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 21:46:55 | STAGE_OUTPUT | security_review | `{"provenance":"deterministic:policy-engine","riskReasons":[],"attempt":1,"checkpoint":"","risk":"LOW","artifact":"63579de5773653f1e1c986c0664de92ac09034b165e999454075dc19b64c6bd9"}` |
 | 2026-12-12 21:46:55 | STAGE_OUTPUT | docs | `{"provenance":"fixture:docs","riskReasons":[],"attempt":1,"checkpoint":"08a8f923a5d5ad96eb8b16afe0b220ea0bdf3c16","risk":"LOW","artifact":"b50102ff768819cefbe50e52d90e3f7a9bbc6e...` |
@@ -242,7 +242,7 @@ CHANGELOG.md                                       | 14 ++++
 | 2026-12-12 21:47:02 | STAGE_OUTPUT | implement | `{"provenance":"fixture:implement","riskReasons":["production/test code changed","sensitive path changed: src/main/resources/schema.sql"],"attempt":2,"checkpoint":"a0589841b49553...` |
 | 2026-12-12 21:47:02 | APPROVAL_REQUESTED | implement | `{"risk":"HIGH","reasons":["production/test code changed","sensitive path changed: src/main/resources/schema.sql"]}` |
 | 2026-12-12 21:47:02 | RUN_AWAITING_HUMAN |  | `{}` |
-| 2026-12-12 21:47:02 | APPROVAL_GRANTED | implement | `{"note":"re-review after test-driven fix","approver":"gayatri"}` |
+| 2026-12-12 21:47:02 | APPROVAL_GRANTED | implement | `{"note":"re-review after test-driven fix","approver":"chaitanya"}` |
 | 2026-12-12 21:47:02 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 21:47:02 | STAGE_OUTPUT | security_review | `{"provenance":"deterministic:policy-engine","riskReasons":[],"attempt":1,"checkpoint":"","risk":"LOW","artifact":"63579de5773653f1e1c986c0664de92ac09034b165e999454075dc19b64c6bd9"}` |
 | 2026-12-12 21:47:03 | STAGE_OUTPUT | docs | `{"provenance":"fixture:docs","riskReasons":[],"attempt":1,"checkpoint":"206a261a71c59d0e433e72d44166e0a47ac6f75c","risk":"LOW","artifact":"b50102ff768819cefbe50e52d90e3f7a9bbc6e...` |
@@ -250,7 +250,7 @@ CHANGELOG.md                                       | 14 ++++
 | 2026-12-12 21:47:09 | STAGE_OUTPUT | release_review | `{"provenance":"deterministic:release-checklist","riskReasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"],"attempt":1,"checkpoint":"","risk":"MEDIUM","...` |
 | 2026-12-12 21:47:09 | APPROVAL_REQUESTED | release_review | `{"reasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"],"risk":"MEDIUM"}` |
 | 2026-12-12 21:47:09 | RUN_AWAITING_HUMAN |  | `{}` |
-| 2026-12-12 21:47:09 | APPROVAL_GRANTED | release_review | `{"approver":"gayatri","note":"v1.1.0 ready"}` |
+| 2026-12-12 21:47:09 | APPROVAL_GRANTED | release_review | `{"approver":"chaitanya","note":"v1.1.0 ready"}` |
 | 2026-12-12 21:47:10 | RELEASE_TAGGED | release_review | `{"tag":"release/brownfield-mxky3cvo-224c","commit":"206a261a71c59d0e433e72d44166e0a47ac6f75c"}` |
 | 2026-12-12 21:47:10 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 21:47:10 | RUN_COMPLETED |  | `{}` |

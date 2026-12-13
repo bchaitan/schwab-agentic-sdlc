@@ -286,7 +286,7 @@ This is a single-module Spring Boot 3.4 (Java 17, Maven) service with a classic 
 | 2026-12-12 22:13:37 | ROLLBACK | implement | `{"reason":"retry budget exhausted","to":"d63867a4bf555e26dde8b4288c91affb7aae6f43","from":"d63867a4bf555e26dde8b4288c91affb7aae6f43"}` |
 | 2026-12-12 22:13:37 | STAGE_FAILED | implement | `{"escalation":"human intervention required","reasons":["COMP-DEPENDENCY-NOT-ALLOWLISTED pom.xml:43 dependency 'flyway-core' is not on the approved allowlist","COMP-DEPENDENCY-NO...` |
 | 2026-12-12 22:13:37 | RUN_FAILED |  | `{}` |
-| 2026-12-12 22:14:45 | HUMAN_RETRY | implement | `{"by":"gayatri","note":"Change-control rejected non-allowlisted dependencies (flyway-core, caffeine, and others). Stay within the dependency allowlist: use schema.sql instead of...` |
+| 2026-12-12 22:14:45 | HUMAN_RETRY | implement | `{"by":"chaitanya","note":"Change-control rejected non-allowlisted dependencies (flyway-core, caffeine, and others). Stay within the dependency allowlist: use schema.sql instead of...` |
 | 2026-12-12 22:14:45 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 22:19:19 | LLM_CALL_FAILED | implement | `{"provider":"claude:claude-opus-5-5","kind":"REFUSAL","message":"model declined the request (category=reasoning_extraction, This request was blocked as it seems to violate Anthr...` |
 | 2026-12-12 22:21:13 | LLM_CALL_FAILED | implement | `{"provider":"claude:claude-sonnet-5-5","kind":"REFUSAL","message":"model declined the request (category=reasoning_extraction, This request was blocked as it seems to violate Ant...` |

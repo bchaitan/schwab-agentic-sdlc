@@ -195,9 +195,9 @@ CHANGELOG.md                                       |   9 ++
 | Stage | Risk | Why | Status | By | Note |
 |---|---|---|---|---|---|
 | plan | HIGH | task T1 self-assessed MEDIUM; task T1 touches sensitive path src/main/java/dev/agentic/shortener/config/ShortenerProperties.java; task T2 self-assessed MEDIUM | VOID | - | - |
-| plan | HIGH | task T1 self-assessed MEDIUM; task T1 touches sensitive path src/main/java/dev/agentic/shortener/config/ShortenerProperties.java; task T2 self-assessed MEDIUM; task T3 self-assessed MEDIUM | APPROVED | gayatri | re-planned with buffered retry |
-| implement | HIGH | production/test code changed; 438 changed lines > 400; sensitive path changed: src/main/java/dev/agentic/shortener/config/ShortenerProperties.java | APPROVED | gayatri | config change reviewed |
-| release_review | MEDIUM | release always requires human sign-off; READY FOR HUMAN SIGN-OFF | APPROVED | gayatri | reliability release ready |
+| plan | HIGH | task T1 self-assessed MEDIUM; task T1 touches sensitive path src/main/java/dev/agentic/shortener/config/ShortenerProperties.java; task T2 self-assessed MEDIUM; task T3 self-assessed MEDIUM | APPROVED | chaitanya | re-planned with buffered retry |
+| implement | HIGH | production/test code changed; 438 changed lines > 400; sensitive path changed: src/main/java/dev/agentic/shortener/config/ShortenerProperties.java | APPROVED | chaitanya | config change reviewed |
+| release_review | MEDIUM | release always requires human sign-off; READY FOR HUMAN SIGN-OFF | APPROVED | chaitanya | reliability release ready |
 
 ## 9. Decision lineage
 
@@ -237,12 +237,12 @@ CHANGELOG.md                                       |   9 ++
 | 2026-12-12 21:47:12 | STAGE_OUTPUT | plan | `{"artifact":"8c7659a8a4b69717f6a7b6764cb6550c42f8d0f874c12d04613852309bcdf4aa","risk":"HIGH","checkpoint":"","attempt":1,"riskReasons":["task T1 self-assessed MEDIUM","task T1 t...` |
 | 2026-12-12 21:47:12 | APPROVAL_REQUESTED | plan | `{"reasons":["task T1 self-assessed MEDIUM","task T1 touches sensitive path src/main/java/dev/agentic/shortener/config/ShortenerProperties.java","task T2 self-assessed MEDIUM","t...` |
 | 2026-12-12 21:47:12 | RUN_AWAITING_HUMAN |  | `{}` |
-| 2026-12-12 21:47:12 | APPROVAL_GRANTED | plan | `{"note":"re-planned with buffered retry","approver":"gayatri"}` |
+| 2026-12-12 21:47:12 | APPROVAL_GRANTED | plan | `{"note":"re-planned with buffered retry","approver":"chaitanya"}` |
 | 2026-12-12 21:47:12 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 21:47:12 | STAGE_OUTPUT | implement | `{"checkpoint":"f3e6e4405dfde216afef120cb7d095af4f863965","risk":"HIGH","artifact":"33ea69ce21dd5112c5a6a8db212fd8911837d821b7051728237e79f3d781420e","provenance":"fixture:implem...` |
 | 2026-12-12 21:47:12 | APPROVAL_REQUESTED | implement | `{"reasons":["production/test code changed","438 changed lines > 400","sensitive path changed: src/main/java/dev/agentic/shortener/config/ShortenerProperties.java"],"risk":"HIGH"}` |
 | 2026-12-12 21:47:12 | RUN_AWAITING_HUMAN |  | `{}` |
-| 2026-12-12 21:47:13 | APPROVAL_GRANTED | implement | `{"note":"config change reviewed","approver":"gayatri"}` |
+| 2026-12-12 21:47:13 | APPROVAL_GRANTED | implement | `{"note":"config change reviewed","approver":"chaitanya"}` |
 | 2026-12-12 21:47:13 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 21:47:13 | STAGE_OUTPUT | security_review | `{"attempt":1,"riskReasons":[],"provenance":"deterministic:policy-engine","artifact":"63579de5773653f1e1c986c0664de92ac09034b165e999454075dc19b64c6bd9","risk":"LOW","checkpoint":""}` |
 | 2026-12-12 21:47:13 | STAGE_OUTPUT | docs | `{"attempt":1,"riskReasons":[],"provenance":"fixture:docs","artifact":"05124557d5277eaf1dc52740a194f359fe9036a9ed8415972e2893019b9b5846","risk":"LOW","checkpoint":"c5582e7f653d96...` |
@@ -250,7 +250,7 @@ CHANGELOG.md                                       |   9 ++
 | 2026-12-12 21:47:19 | STAGE_OUTPUT | release_review | `{"attempt":1,"riskReasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"],"provenance":"deterministic:release-checklist","artifact":"d2e413dcf6b1ac5443f9a...` |
 | 2026-12-12 21:47:19 | APPROVAL_REQUESTED | release_review | `{"risk":"MEDIUM","reasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"]}` |
 | 2026-12-12 21:47:19 | RUN_AWAITING_HUMAN |  | `{}` |
-| 2026-12-12 21:47:19 | APPROVAL_GRANTED | release_review | `{"approver":"gayatri","note":"reliability release ready"}` |
+| 2026-12-12 21:47:19 | APPROVAL_GRANTED | release_review | `{"approver":"chaitanya","note":"reliability release ready"}` |
 | 2026-12-12 21:47:19 | RELEASE_TAGGED | release_review | `{"tag":"release/ambiguous-mxky3pf8-7d04","commit":"c5582e7f653d9621c263b979ae65dee1cc1fd431"}` |
 | 2026-12-12 21:47:19 | RUN_EXECUTING |  | `{}` |
 | 2026-12-12 21:47:19 | RUN_COMPLETED |  | `{}` |

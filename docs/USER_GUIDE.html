@@ -272,7 +272,7 @@ The launcher only builds the jar if it is missing. Rebuild with <code>./mvnw -q 
 <p>This runs all three scenarios in replay mode and plays the human role at every checkpoint (approvals, a
 clarification and a requirement change), so you can watch the whole flow. It takes about 1 minute once
 dependencies are cached. Approvals are recorded under your login name; to use a different name:</p>
-<pre><code>APPROVER="Gayatri" ./demo.sh</code></pre>
+<pre><code>APPROVER="Chaitanya" ./demo.sh</code></pre>
 <p>What you will see, in order:</p>
 <ol>
   <li><b>Greenfield:</b> stages start, <code>design</code> and <code>impact_analysis</code> run in parallel
@@ -374,13 +374,13 @@ Run greenfield-mxkzr0z3-2644 → AWAITING_HUMAN
   <li><b>Review the plan before approving.</b> Open <code>runs/&lt;run&gt;/REPORT.md</code> (the plan section lists
     tasks T1–T6, their files, dependencies and risk) or <code>runs/&lt;run&gt;/artifacts/plan.json</code>.</li>
   <li><b>Approve the plan.</b> The run resumes automatically.
-<pre><code>./sdlc approve &lt;run&gt; plan --by "Gayatri" --note "plan reviewed"</code></pre></li>
+<pre><code>./sdlc approve &lt;run&gt; plan --by "Chaitanya" --note "plan reviewed"</code></pre></li>
   <li><b>Review and approve the implementation.</b> The code is in <code>runs/&lt;run&gt;/workspace</code>; see what changed with
 <pre><code>git -C runs/&lt;run&gt;/workspace log --stat
-./sdlc approve &lt;run&gt; implement --by "Gayatri"</code></pre>
+./sdlc approve &lt;run&gt; implement --by "Chaitanya"</code></pre>
     Tests, security review and docs now run in parallel.</li>
   <li><b>Sign off the release.</b> Release always needs a human.
-<pre><code>./sdlc approve &lt;run&gt; release_review --by "Gayatri" --note "v1.0.0"</code></pre>
+<pre><code>./sdlc approve &lt;run&gt; release_review --by "Chaitanya" --note "v1.0.0"</code></pre>
     The run ends <span class="pill ok">COMPLETED</span> and the workspace is tagged <code>release/&lt;run&gt;</code>.</li>
 </ol>
 <div class="tip"><b>Prefer to answer in the terminal?</b>
@@ -393,8 +393,8 @@ Or let low-risk steps through automatically: <code>--auto-approve medium</code> 
     bug #42 (see <code>scenarios/brownfield/seed/BUGS.md</code>). <code>impact_analysis</code> maps the code and
     finds the root cause.</li>
   <li><b>Approve the plan</b> (HIGH risk because it changes <code>schema.sql</code>):
-    <code>./sdlc approve &lt;run&gt; plan --by "Gayatri"</code></li>
-  <li><b>Approve the first implementation</b>: <code>./sdlc approve &lt;run&gt; implement --by "Gayatri"</code>.
+    <code>./sdlc approve &lt;run&gt; plan --by "Chaitanya"</code></li>
+  <li><b>Approve the first implementation</b>: <code>./sdlc approve &lt;run&gt; implement --by "Chaitanya"</code>.
     Watch what happens next:
 <pre class="out"><code>↺  test → FEEDBACK  2 test(s) failed; dev.agentic.shortener.LinkServiceTest#expiredLinksAreNotFollowedOrCounted: …
 ↺  feedback: test → implement (attempt 2/3)
@@ -403,8 +403,8 @@ Or let low-risk steps through automatically: <code>--auto-approve medium</code> 
     The workspace was rolled back to the checkpoint before implementation, and the coding agent received the failing
     test names and messages.</li>
   <li><b>Re-approve the corrected implementation</b> (the old approval was voided because the code changed):
-    <code>./sdlc approve &lt;run&gt; implement --by "Gayatri" --note "re-review after fix"</code></li>
-  <li><b>Sign off the release</b>: <code>./sdlc approve &lt;run&gt; release_review --by "Gayatri"</code></li>
+    <code>./sdlc approve &lt;run&gt; implement --by "Chaitanya" --note "re-review after fix"</code></li>
+  <li><b>Sign off the release</b>: <code>./sdlc approve &lt;run&gt; release_review --by "Chaitanya"</code></li>
   <li><b>Inspect the recovery</b>: <code>./sdlc metrics &lt;run&gt;</code> shows 1 feedback loop, 1 rollback and the
     MTTR (time from failure to recovery).</li>
 </ol>

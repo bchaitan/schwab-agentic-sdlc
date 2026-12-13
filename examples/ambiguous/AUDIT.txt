@@ -28,7 +28,7 @@
   122 21:47:12 STAGE_OUTPUT             plan             {"artifact":"8c7659a8a4b69717f6a7b6764cb6550c42f8d0f874c12d04613852309bcdf4aa","risk":"HIGH","checkpoint":"","attempt":1,"riskReasons":["...
   123 21:47:12 APPROVAL_REQUESTED       plan             {"reasons":["task T1 self-assessed MEDIUM","task T1 touches sensitive path src/main/java/dev/agentic/shortener/config/ShortenerProperties...
   124 21:47:12 RUN_AWAITING_HUMAN                        {}
-  125 21:47:12 APPROVAL_GRANTED         plan             {"note":"re-planned with buffered retry","approver":"gayatri"}
+  125 21:47:12 APPROVAL_GRANTED         plan             {"note":"re-planned with buffered retry","approver":"chaitanya"}
   126 21:47:12 RUN_EXECUTING                             {}
   127 21:47:12 STAGE_STARTED            implement        {"feedback":false,"attempt":1}
   128 21:47:12 TASK_COMPLETED           implement        {"provider":"fixture:implement.T1","files":["src/main/java/dev/agentic/shortener/config/ShortenerProperties.java","src/main/resources/app...
@@ -38,7 +38,7 @@
   132 21:47:12 STAGE_OUTPUT             implement        {"checkpoint":"f3e6e4405dfde216afef120cb7d095af4f863965","risk":"HIGH","artifact":"33ea69ce21dd5112c5a6a8db212fd8911837d821b7051728237e79...
   133 21:47:12 APPROVAL_REQUESTED       implement        {"reasons":["production/test code changed","438 changed lines > 400","sensitive path changed: src/main/java/dev/agentic/shortener/config/...
   134 21:47:12 RUN_AWAITING_HUMAN                        {}
-  135 21:47:13 APPROVAL_GRANTED         implement        {"note":"config change reviewed","approver":"gayatri"}
+  135 21:47:13 APPROVAL_GRANTED         implement        {"note":"config change reviewed","approver":"chaitanya"}
   136 21:47:13 RUN_EXECUTING                             {}
   137 21:47:13 STAGE_STARTED            security_review  {"feedback":false,"attempt":1}
   138 21:47:13 STAGE_STARTED            test             {"feedback":false,"attempt":1}
@@ -50,7 +50,7 @@
   144 21:47:19 STAGE_OUTPUT             release_review   {"attempt":1,"riskReasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"],"provenance":"deterministic:release-chec...
   145 21:47:19 APPROVAL_REQUESTED       release_review   {"risk":"MEDIUM","reasons":["release always requires human sign-off","READY FOR HUMAN SIGN-OFF"]}
   146 21:47:19 RUN_AWAITING_HUMAN                        {}
-  147 21:47:19 APPROVAL_GRANTED         release_review   {"approver":"gayatri","note":"reliability release ready"}
+  147 21:47:19 APPROVAL_GRANTED         release_review   {"approver":"chaitanya","note":"reliability release ready"}
   148 21:47:19 RELEASE_TAGGED           release_review   {"tag":"release/ambiguous-mxky3pf8-7d04","commit":"c5582e7f653d9621c263b979ae65dee1cc1fd431"}
   149 21:47:19 RUN_EXECUTING                             {}
   150 21:47:19 RUN_COMPLETED                             {}
