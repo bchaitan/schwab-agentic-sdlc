@@ -117,6 +117,10 @@ export function narrate(e: RunEvent): Narration {
       return { ...base, tone: 'warn', title: `Model switched to ${p.to}`,
         text: `${p.by ?? 'The operator'} switched the run from ${p.from} to ${p.to}. ${p.appliesTo === 'next model call' ? 'The next model call uses it; a call already in progress finishes on the previous model.' : 'It is used when the run resumes.'}`,
         detail: list(p.chain).length ? [`Fallback order: ${list(p.chain).join(' → ')}`] : [] };
+    case 'INVALID_PATH_BLOCKED':
+      return { ...base, tone: 'warn', title: `Ignored file(s) with an invalid path in task ${p.task}`,
+        text: 'The model returned a file whose path is not a project path (for example "x"), so it was not written.',
+        detail: list(p.files) };
     case 'UNSEEN_EDIT_BLOCKED':
       return { ...base, tone: 'warn', title: `Blocked a blind rewrite in task ${p.task}`,
         text: `The model tried to change existing file(s) it had not been shown. Rewriting a file from memory drops methods other code relies on, so these edits were discarded. If the change was needed, the next check names the file and it is shown to the model.`,

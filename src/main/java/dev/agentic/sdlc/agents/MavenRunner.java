@@ -107,7 +107,12 @@ final class MavenRunner {
                         }
                     }
                     Matcher cm = CASE_FAIL.matcher(xml);
-                    while (cm.find()) failures.add(cm.group(2) + "#" + cm.group(1) + ": " + (cm.group(4) == null ? cm.group(3) : unescape(cm.group(4))));
+                    while (cm.find()) {
+                        String msg = cm.group(2) + "#" + cm.group(1) + ": " + (cm.group(4) == null ? cm.group(3) : unescape(cm.group(4)));
+                        int close = xml.indexOf("</" + cm.group(3) + ">", cm.end());
+                        String cause = rootCause(close < 0 ? "" : xml.substring(cm.end(), close));
+                        failures.add(cause == null ? msg : msg + " | root cause: " + cause);
+                    }
                 }
             }
         }
@@ -153,6 +158,30 @@ final class MavenRunner {
             out.add(e.toString());
         }
         return new ArrayList<>(out);
+    }
+
+    /**
+     * The innermost {@code Caused by:} line of a stack trace. Spring wraps most startup problems in "Failed to load
+     * ApplicationContext", whose message says nothing about the cause (a bad schema.sql line, a missing bean, a
+     * missing property); the last cause in the trace does.
+     *
+     * @param trace stack trace text from a surefire report (XML-escaped)
+     * @return that line without the "Caused by: " prefix, capped at 600 characters, or null if there is none
+     */
+    static String rootCause(String trace) {
+        String last = null;
+        for (String line : unescapeLines(trace).split("\n")) {
+            String t = line.strip();
+            if (t.startsWith("Caused by: ")) last = t.substring("Caused by: ".length());
+        }
+        if (last == null) return null;
+        last = last.replaceAll("\\s+", " ");
+        return last.length() > 600 ? last.substring(0, 597) + "..." : last;
+    }
+
+    private static String unescapeLines(String s) {
+        return s.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&#10;", "\n").replace("&apos;", "'")
+                .replace("<![CDATA[", "").replace("]]>", "").replace("&amp;", "&");
     }
 
     /**

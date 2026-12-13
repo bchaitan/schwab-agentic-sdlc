@@ -89,6 +89,9 @@ final class Prompts {
             FROM OTHER TASKS lists the signatures the rest of the plan relies on: call other tasks' classes only
             through them (when the code itself is shown, it wins). Write only the files listed in the task's "files"
             plus new test files; do not create classes that another task owns.
+            SQL for H2 2.x: do not use reserved words such as DAY, MONTH, YEAR, VALUE, KEY, USER, ORDER, GROUP, ROW or
+            NUMBER as table or column names (use e.g. click_day); keep schema.sql, the JPA mappings and native queries
+            consistent with each other.
             Before you finish, check Spring bean wiring (a missing bean compiles but fails at startup):
             - For every constructor parameter (and @Autowired/@Value field) of each @Component, @Service, @Repository,
               @Controller, @RestController or @Configuration class you write or change, confirm a bean of that type

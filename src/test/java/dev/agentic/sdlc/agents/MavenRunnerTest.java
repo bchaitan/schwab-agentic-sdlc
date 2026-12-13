@@ -36,4 +36,18 @@ class MavenRunnerTest {
     void ignoresOutputWithoutCompilerErrors() {
         assertThat(MavenRunner.compileErrors(List.of("[INFO] BUILD SUCCESS", "[ERROR] -> [Help 1]"), Path.of("/w"))).isEmpty();
     }
+
+    @Test
+    void findsTheRootCauseBehindFailedToLoadApplicationContext() {
+        String trace = """
+                java.lang.IllegalStateException: Failed to load ApplicationContext for [MergedContextConfiguration@1 ...]
+                	at org.springframework.test.context.cache.DefaultCacheAwareContextLoaderDelegate.loadContext(X.java:1)
+                Caused by: org.springframework.beans.factory.BeanCreationException: Error creating bean with name &apos;dataSourceScriptDatabaseInitializer&apos;
+                Caused by: org.h2.jdbc.JdbcSQLSyntaxErrorException: Syntax error in SQL statement &quot;CREATE TABLE link_daily_clicks ( link_id BIGINT, [*]day DATE )&quot;; expected &quot;identifier&quot;
+                	at org.h2.message.DbException.getJdbcSQLException(DbException.java:514)
+                """;
+        assertThat(MavenRunner.rootCause(trace)).isEqualTo(
+                "org.h2.jdbc.JdbcSQLSyntaxErrorException: Syntax error in SQL statement \"CREATE TABLE link_daily_clicks ( link_id BIGINT, [*]day DATE )\"; expected \"identifier\"");
+        assertThat(MavenRunner.rootCause("java.lang.AssertionError: expected 1")).isNull();
+    }
 }

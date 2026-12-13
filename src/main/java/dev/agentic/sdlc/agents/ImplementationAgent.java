@@ -352,6 +352,12 @@ public final class ImplementationAgent implements Agent {
         String text = String.join("\n", res.failures()) + "\n" + res.tail();
         java.util.regex.Matcher m = SRC_PATH.matcher(text);
         while (m.find() && out.size() < 10) if (ctx.workspace().exists(m.group(1))) out.add(m.group(1));
+        // resources named through the build output (e.g. "file [.../target/classes/schema.sql]") map back to src/
+        m = BUILT_RESOURCE.matcher(text);
+        while (m.find() && out.size() < 10) {
+            String src = (m.group(1) == null ? "src/main/resources/" : "src/test/resources/") + m.group(2);
+            if (ctx.workspace().exists(src)) out.add(src);
+        }
         m = FQN.matcher(text);
         while (m.find() && out.size() < 10) {
             String rel = m.group(1).replace('.', '/') + ".java";
@@ -372,6 +378,7 @@ public final class ImplementationAgent implements Agent {
         return List.copyOf(out);
     }
 
+    private static final java.util.regex.Pattern BUILT_RESOURCE = java.util.regex.Pattern.compile("target/(test-)?classes/([\\w/.-]+\\.(?:sql|properties|ya?ml|xml|json))");
     private static final java.util.regex.Pattern COMPILE_ERROR_FILE = java.util.regex.Pattern.compile("compile error (src/[\\w/$.-]+?\\.java):");
     private static final java.util.regex.Pattern IMPORT = java.util.regex.Pattern.compile("(?m)^import\\s+([\\w.]+)\\s*;");
     private static final java.util.regex.Pattern TYPE_NAME = java.util.regex.Pattern.compile("\\b([A-Z][A-Za-z0-9]+)\\b");
@@ -413,14 +420,30 @@ public final class ImplementationAgent implements Agent {
         Set<String> seen = new HashSet<>(shown);
         List<FileChange> keep = new ArrayList<>();
         List<String> dropped = new ArrayList<>();
+        List<String> invalid = new ArrayList<>();
         for (FileChange f : r.value().files()) {
-            if (seen.contains(f.path()) || !ctx.workspace().exists(f.path())) keep.add(f);
+            if (!plausiblePath(f.path())) invalid.add(f.path());
+            else if (seen.contains(f.path()) || !ctx.workspace().exists(f.path())) keep.add(f);
             else dropped.add(f.path());
+        }
+        if (!invalid.isEmpty()) ctx.event("INVALID_PATH_BLOCKED", Map.of("task", task.id(), "files", invalid));
+        if (!invalid.isEmpty() && dropped.isEmpty()) {
+            ChangeSet cs = new ChangeSet(r.value().summary(), keep, r.value().decisions());
+            return new LlmResult<>(cs, r.provider(), r.model(), r.inputTokens(), r.outputTokens(), r.latencyMs());
         }
         if (dropped.isEmpty()) return r;
         ctx.event("UNSEEN_EDIT_BLOCKED", Map.of("task", task.id(), "files", dropped));
         ChangeSet cs = new ChangeSet(r.value().summary(), keep, r.value().decisions());
         return new LlmResult<>(cs, r.provider(), r.model(), r.inputTokens(), r.outputTokens(), r.latencyMs());
+    }
+
+    /** Project files live under src/ or docs/, or are known top-level files; anything else (e.g. "x") is a model slip. */
+    static boolean plausiblePath(String path) {
+        if (path == null || path.isBlank()) return false;
+        String p = path.replace('\\', '/');
+        return p.startsWith("src/main/") || p.startsWith("src/test/") || p.startsWith("docs/")
+                || List.of("pom.xml", "README.md", "CHANGELOG.md", ".gitignore", "mvnw", "mvnw.cmd").contains(p)
+                || p.startsWith(".mvn/");
     }
 
     private static List<String> dedupePaths(List<String> paths) {
