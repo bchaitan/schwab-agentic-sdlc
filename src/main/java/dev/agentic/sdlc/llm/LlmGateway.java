@@ -13,7 +13,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class LlmGateway {
 
-    private final List<LlmProvider> chain;
+    /** Replaced as a whole by {@link #switchTo}; each call reads it once, so a call in flight finishes on its own chain. */
+    private volatile List<LlmProvider> chain;
     private final RunStore store;
     private final int maxCallsPerRun;
     private final AtomicInteger calls = new AtomicInteger();
@@ -28,6 +29,17 @@ public final class LlmGateway {
         this.chain = List.copyOf(chain);
         this.store = store;
         this.maxCallsPerRun = maxCallsPerRun;
+    }
+
+    /**
+     * Swaps the provider chain (an operator switching model mid-run). Calls already in flight finish on the old
+     * chain; the next call uses the new one.
+     *
+     * @param newChain providers in fallback order; must not be empty
+     */
+    public void switchTo(List<LlmProvider> newChain) {
+        if (newChain.isEmpty()) throw new IllegalArgumentException("at least one provider required");
+        this.chain = List.copyOf(newChain);
     }
 
     /** @return the names of the providers in the chain, in order */
@@ -50,6 +62,7 @@ public final class LlmGateway {
             throw new LlmException(LlmException.Kind.BUDGET_EXCEEDED, "LLM call budget of " + maxCallsPerRun + " exhausted");
         }
         LlmException last = null;
+        List<LlmProvider> chain = this.chain;
         for (int i = 0; i < chain.size(); i++) {
             LlmProvider p = chain.get(i);
             long start = System.currentTimeMillis();

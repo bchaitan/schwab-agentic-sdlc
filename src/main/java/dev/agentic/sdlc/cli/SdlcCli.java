@@ -21,7 +21,7 @@ import java.util.concurrent.Callable;
 @Command(name = "sdlc", mixinStandardHelpOptions = true, version = "sdlc 1.0.0",
         description = "Governed agentic SDLC orchestrator: requirement -> reviewable engineering outcome.",
         subcommands = {SdlcCli.Run.class, SdlcCli.Resume.class, SdlcCli.Status.class, SdlcCli.Approve.class,
-                SdlcCli.Reject.class, SdlcCli.Retry.class, SdlcCli.Clarify.class, SdlcCli.Amend.class, SdlcCli.Stop.class,
+                SdlcCli.Reject.class, SdlcCli.Retry.class, SdlcCli.Clarify.class, SdlcCli.Amend.class, SdlcCli.SwitchModel.class, SdlcCli.Stop.class,
                 SdlcCli.Report.class, SdlcCli.Audit.class, SdlcCli.Lineage.class, SdlcCli.MetricsCmd.class,
                 SdlcCli.Graph.class, ServeCommand.class})
 /**
@@ -388,6 +388,31 @@ public final class SdlcCli implements Callable<Integer> {
                 root.orchestrator(store, runId, false).amend(runId, next);
                 System.out.println("✔ requirement amended (revision " + store.requireRun(runId).requirementRev() + ")");
                 return noResume ? 0 : root.executeAndReport(store, runId, false);
+            }
+        }
+    }
+
+    /** {@code sdlc model}: Switches a live run to another provider and model. */
+    @Command(name = "model", description = "Switch a live run to another provider/model, e.g. claude:claude-opus-5-5 (used from the next resume).")
+    static final class SwitchModel implements Callable<Integer> {
+        @ParentCommand SdlcCli root;
+        @Parameters(index = "0") String runId;
+        @Parameters(index = "1", description = "provider or provider:model") String mode;
+        @Option(names = "--by", defaultValue = "operator") String by;
+
+        /** @return 0 after recording the new mode, 2 if the run is a replay or the mode is not live */
+        public Integer call() {
+            try (RunStore store = root.store()) {
+                RunStore.RunRow run = store.requireRun(runId);
+                String m = ProviderCatalog.validateMode(mode);
+                if (!ProviderCatalog.isLive(run.mode()) || !ProviderCatalog.isLive(m)) {
+                    System.err.println("only a live run can switch, and only to claude, openai or gemini");
+                    return 2;
+                }
+                store.setMode(runId, m);
+                store.event(runId, "MODEL_SWITCHED", null, Map.of("from", run.mode(), "to", m, "by", by, "appliesTo", "next resume"));
+                System.out.println("model for " + runId + ": " + run.mode() + " -> " + m + " (applies from: sdlc resume " + runId + ")");
+                return 0;
             }
         }
     }

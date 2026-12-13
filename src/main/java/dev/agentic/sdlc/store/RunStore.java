@@ -201,6 +201,14 @@ public final class RunStore implements AutoCloseable {
     }
 
     /**
+     * @param id   run id
+     * @param mode new run mode ({@code provider[:model]}); later model calls and resumes use it
+     */
+    public synchronized void setMode(String id, String mode) {
+        exec("UPDATE runs SET mode=?, updated_at=? WHERE id=?", mode, System.currentTimeMillis(), id);
+    }
+
+    /**
      * @param id    run id
      * @param level highest risk approved without a human
      */

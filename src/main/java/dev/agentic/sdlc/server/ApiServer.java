@@ -50,6 +50,8 @@ public final class ApiServer {
         return t;
     });
     private final Map<String, Future<?>> active = new ConcurrentHashMap<>();
+    /** The gateway each run's latest orchestrator uses, so a model switch reaches a run that is executing. */
+    private final Map<String, LlmGateway> gateways = new ConcurrentHashMap<>();
     private final Map<String, Deque<String>> console = new ConcurrentHashMap<>();
     private HttpServer http;
 
@@ -140,6 +142,7 @@ public final class ApiServer {
             post("/api/runs/([^/]+)/clarify", (m, b, q) -> clarify(m.group(1), b)),
             post("/api/runs/([^/]+)/amend", (m, b, q) -> amend(m.group(1), b)),
             post("/api/runs/([^/]+)/stop", (m, b, q) -> stopRun(m.group(1), b)),
+            post("/api/runs/([^/]+)/model", (m, b, q) -> switchModel(m.group(1), b)),
             post("/api/runs/([^/]+)/resume", (m, b, q) -> resume(m.group(1))),
             post("/api/runs/([^/]+)/retry", (m, b, q) -> retry(m.group(1), b)));
     }
@@ -646,6 +649,7 @@ public final class ApiServer {
         Path fixtures = Scenario.load(scDir).fixturesDir(scDir);
         OrchestratorConfig cfg = OrchestratorConfig.defaults(home);
         LlmGateway llm = new LlmGateway(SdlcCli.providers(mode, fixtures), store, cfg.maxLlmCalls());
+        gateways.put(runId, llm);
         Deque<String> lines = console.computeIfAbsent(runId, k -> new ConcurrentLinkedDeque<>());
         return new Orchestrator(store, graph, SdlcCli.agents(), cfg, llm, new ApprovalBroker(false), line -> {
             lines.addLast(line);
@@ -825,6 +829,36 @@ public final class ApiServer {
         store.event(runId, "SAFE_STOP_REQUESTED", null, Map.of("reason", reason));
         if (!isBusy(runId)) store.setRunStatus(runId, "HALTED");
         return Map.of("ok", true);
+    }
+
+    /**
+     * Switches a live run to another provider and model, for example to a stronger model when the code is poor.
+     * A run that is executing picks it up on its next model call (a call in flight finishes on the old model);
+     * a paused run uses it when resumed or approved. Replay runs cannot switch: their answers are recorded.
+     *
+     * @param runId run id
+     * @param b     body with {@code mode} ({@code provider} or {@code provider:model}) and an optional {@code by}
+     * @return {@code {"ok": true, "from": ..., "mode": ..., "appliesTo": "next model call" | "next resume"}}
+     */
+    private Map<String, Object> switchModel(String runId, JsonNode b) {
+        RunStore.RunRow run = store.requireRun(runId);
+        if (!ProviderCatalog.isLive(run.mode())) throw new IllegalArgumentException("a replay run cannot switch model; start a live run instead");
+        String mode = ProviderCatalog.validateMode(required(b, "mode"));
+        if (!ProviderCatalog.isLive(mode)) throw new IllegalArgumentException("switch to a live provider (claude, openai or gemini)");
+        if (!ProviderCatalog.keyPresent(mode)) {
+            throw new IllegalArgumentException("no API key for " + ProviderCatalog.providerOf(mode)
+                    + ": enter one in the console or set " + String.join(" / ", ProviderKeys.envVars(ProviderCatalog.providerOf(mode))));
+        }
+        Path scDir = home.resolve("scenarios").resolve(run.scenario());
+        var chain = SdlcCli.providers(mode, Scenario.load(scDir).fixturesDir(scDir));
+        store.setMode(runId, mode);
+        LlmGateway g = gateways.get(runId);
+        boolean live = g != null && isBusy(runId);
+        if (g != null) g.switchTo(chain);
+        String appliesTo = live ? "next model call" : "next resume";
+        store.event(runId, "MODEL_SWITCHED", null, Map.of("from", run.mode(), "to", mode,
+                "chain", chain.stream().map(p -> p.name()).toList(), "by", text(b, "by", "presenter"), "appliesTo", appliesTo));
+        return Map.of("ok", true, "from", run.mode(), "mode", mode, "appliesTo", appliesTo);
     }
 
     /**

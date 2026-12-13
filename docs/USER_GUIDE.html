@@ -601,6 +601,8 @@ workspace; repository analysis understands Java. Other stacks need changes (see 
       <td>Requirements re-derived with your answers</td></tr>
   <tr><td>Change the requirement mid-run</td><td><code>./sdlc amend &lt;run&gt; --append "…"</code> or <code>--requirement "…"</code></td>
       <td>Only affected stages re-plan; their approvals are voided</td></tr>
+  <tr><td>Switch to a stronger model (for example when the code is poor)</td><td>Console: <b>⇄ Switch model</b> under the run bar, at any time. CLI: <code>./sdlc model &lt;run&gt; claude:claude-opus-5-5</code></td>
+      <td>In the console the next model call uses it (a call in progress finishes first); from the CLI it applies on the next resume. Live runs only; the switch is logged as <code>MODEL_SWITCHED</code></td></tr>
   <tr><td>Stop safely</td><td><code>./sdlc stop &lt;run&gt; --reason "…"</code></td>
       <td>Running stages halt at the next safe point and roll back</td></tr>
   <tr><td>Continue later</td><td><code>./sdlc resume &lt;run&gt;</code></td><td>Picks up from saved state</td></tr>
@@ -664,6 +666,7 @@ decision without continuing the run yet.</p>
   <tr><td><code>reject</code></td><td><code>&lt;run&gt; &lt;stage&gt; --by NAME --note "…"</code> · <code>--no-resume</code></td><td>Reject with feedback for the agent</td></tr>
   <tr><td><code>clarify</code></td><td><code>&lt;run&gt; AMB-1="…" [AMB-2="…" …]</code> · <code>--no-resume</code></td><td>Answer blocking ambiguities</td></tr>
   <tr><td><code>amend</code></td><td><code>&lt;run&gt; --append "…"</code> or <code>--requirement "…"</code> · <code>--no-resume</code></td><td>Change the requirement; re-plan affected stages</td></tr>
+  <tr><td><code>model</code></td><td><code>&lt;run&gt; &lt;provider[:model]&gt;</code> · <code>--by NAME</code></td><td>Switch a live run's model from the next resume</td></tr>
   <tr><td><code>stop</code></td><td><code>&lt;run&gt;</code> · <code>--reason "…"</code></td><td>Safe-stop with rollback</td></tr>
   <tr><td><code>retry</code></td><td><code>&lt;run&gt; &lt;stage&gt; --by NAME</code> · <code>--note</code></td><td>New retry budget for a FAILED stage</td></tr>
   <tr><td><code>report</code></td><td><code>&lt;run&gt;</code></td><td>Regenerate REPORT.md</td></tr>

@@ -151,6 +151,19 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
                  title="Code, report, every artifact version, decisions, approvals, model calls and audit log">⬇ {{ liveDetail()?.run?.status === 'COMPLETED' ? 'Download ZIP' : 'Download artifacts so far' }}</a>
               <button (click)="newLive()">New run</button>
             </div>
+            @if (liveDetail()?.run?.mode && liveDetail()?.run?.mode !== 'fixture' && liveDetail()?.run?.mode !== 'hybrid') {
+              <div class="row switch">
+                <span>Model: <code>{{ liveDetail()?.run?.mode }}</code></span>
+                <span class="grow"></span>
+                <select [(ngModel)]="switchProvider" (ngModelChange)="switchModelName = providerDefault($event)" title="Provider">
+                  @for (p of providers(); track p.id) { <option [value]="p.id" [disabled]="!p.keyConfigured">{{ p.label }}{{ p.keyConfigured ? '' : ' (no key)' }}</option> }
+                </select>
+                <input [(ngModel)]="switchModelName" list="switch-models" placeholder="model id" size="20" title="Model">
+                <datalist id="switch-models">@for (m of switchOptions(); track m) { <option [value]="m"></option> }</datalist>
+                <button (click)="switchLive()" [disabled]="!switchModelName.trim()"
+                        title="The next model call uses this model. A call already running finishes on the current one.">⇄ Switch model</button>
+              </div>
+            }
           }
           @if (error()) { <p class="err">{{ error() }}</p> }
         </div>
@@ -386,6 +399,7 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
     .big { padding: 14px 22px; font-size: 16px; align-self: center; }
     .qa { display: block; margin: 8px 0; } .qa textarea { width: 100%; margin-top: 4px; }
     .w140 { width: 140px; }
+    .switch { margin-top: 8px; gap: 6px; } .switch select, .switch input { font-size: 13px; }
     .amend { margin-top: 10px; } .amend summary { cursor: pointer; color: var(--accent); }
     .split { display: grid; grid-template-columns: 1.05fr 1fr; gap: 12px; margin-top: 12px; }
     .errfull { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; font-size: 13px; background: var(--soft); padding: 8px 10px; border-radius: 6px; }
@@ -798,7 +812,7 @@ export class Pipeline implements OnInit, OnDestroy {
     const sp = this.speed();
     if (animate) this.graph()?.play(effectsFor(e), 1100 / sp);
     const base: Record<string, number> = {
-      STAGE_OUTPUT: 1900, STAGE_STARTED: 1100, TASK_COMPLETED: 700, TASK_CHECK: 900, TARGETED_RETRY: 2200, TASK_FIXED: 900, UNSEEN_EDIT_BLOCKED: 1400, FEEDBACK_LOOP: 2600, ROLLBACK: 1800, REPLANNED: 2600,
+      STAGE_OUTPUT: 1900, STAGE_STARTED: 1100, TASK_COMPLETED: 700, TASK_CHECK: 900, TARGETED_RETRY: 2200, TASK_FIXED: 900, UNSEEN_EDIT_BLOCKED: 1400, MODEL_SWITCHED: 1400, FEEDBACK_LOOP: 2600, ROLLBACK: 1800, REPLANNED: 2600,
       GATE_FAILED: 2200, APPROVAL_REQUESTED: 1600, RUN_CREATED: 1800, CLARIFICATION_REQUESTED: 2200, LLM_CALL_FAILED: 1200, LLM_FALLBACK_USED: 1400,
     };
     return (base[e.type] ?? 1000) / sp;
@@ -911,6 +925,14 @@ export class Pipeline implements OnInit, OnDestroy {
   retryLive(stage: string) { this.act(() => this.api.retry(this.liveRunId()!, stage, this.approver || 'Presenter', this.note)); }
   resumeLive() { this.act(() => this.api.resume(this.liveRunId()!)); }
   stopLive() { this.act(() => this.api.stop(this.liveRunId()!)); }
+  switchProvider = 'claude';
+  switchModelName = 'claude-opus-5-5';
+  providerDefault(id: string) { return this.providers().find((p) => p.id === id)?.defaultModel ?? ''; }
+  switchOptions() {
+    const p = this.providers().find((x) => x.id === this.switchProvider);
+    return p ? [...new Set([...p.suggestedModels, ...(this.providerModels()[p.id] ?? [])])] : [];
+  }
+  switchLive() { this.act(() => this.api.switchModel(this.liveRunId()!, `${this.switchProvider}:${this.switchModelName.trim()}`, this.approver || 'Presenter')); }
 
   // for templates
   protected readonly EDGES = EDGES;

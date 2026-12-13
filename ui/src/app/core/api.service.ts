@@ -81,6 +81,7 @@ export class ApiService {
   clarify(id: string, answers: Record<string, string>) { return this.post(`/api/runs/${id}/clarify`, { answers }); }
   amend(id: string, append: string) { return this.post(`/api/runs/${id}/amend`, { append }); }
   replaceRequirement(id: string, requirement: string) { return this.post(`/api/runs/${id}/amend`, { requirement }); }
+  switchModel(id: string, mode: string, by: string) { return this.post(`/api/runs/${id}/model`, { mode, by }); }
   stop(id: string) { return this.post(`/api/runs/${id}/stop`, { reason: 'operator request (web console)' }); }
   resume(id: string) { return this.post(`/api/runs/${id}/resume`, {}); }
   retry(id: string, stage: string, by: string, note: string) { return this.post(`/api/runs/${id}/retry`, { stage, by, note }); }

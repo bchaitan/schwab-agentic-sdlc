@@ -103,6 +103,10 @@ export function narrate(e: RunEvent): Narration {
         : { ...base, tone: 'info', title: `Fixing only ${list(p.tasks).join(', ')}`,
             text: `The Software Engineer traced the failures back to the tasks that own the failing files and tests, restored the previous implementation and re-runs only ${list(p.tasks).join(', ')}.${list(p.kept).length ? ` Tasks ${list(p.kept).join(', ')} are kept as they were.` : ''}`,
             detail: Object.entries(p.evidence ?? {}).map(([t, files]) => `${t} ← ${list(files).map((f: string) => f.split('/').pop()).join(', ')}`) };
+    case 'MODEL_SWITCHED':
+      return { ...base, tone: 'warn', title: `Model switched to ${p.to}`,
+        text: `${p.by ?? 'The operator'} switched the run from ${p.from} to ${p.to}. ${p.appliesTo === 'next model call' ? 'The next model call uses it; a call already in progress finishes on the previous model.' : 'It is used when the run resumes.'}`,
+        detail: list(p.chain).length ? [`Fallback order: ${list(p.chain).join(' → ')}`] : [] };
     case 'UNSEEN_EDIT_BLOCKED':
       return { ...base, tone: 'warn', title: `Blocked a blind rewrite in task ${p.task}`,
         text: `The model tried to change existing file(s) it had not been shown. Rewriting a file from memory drops methods other code relies on, so these edits were discarded. If the change was needed, the next check names the file and it is shown to the model.`,
