@@ -68,6 +68,19 @@ final class Prompts {
             are discarded. Create new files freely. When you change a shown file, keep the public methods and fields
             that other code already uses. When EXISTING CODE THIS TASK BUILDS ON is shown, call those classes with
             exactly the constructors, methods and types declared there; do not assume methods that are not shown.
+            Before you finish, check Spring bean wiring (a missing bean compiles but fails at startup):
+            - For every constructor parameter (and @Autowired/@Value field) of each @Component, @Service, @Repository,
+              @Controller, @RestController or @Configuration class you write or change, confirm a bean of that type
+              exists: a class annotated as a component in a package under the @SpringBootApplication class, a @Bean
+              method in a @Configuration class, or a bean Spring Boot auto-configures (DataSource, JdbcTemplate,
+              ObjectMapper and similar, when their starter is a dependency). Check the shown files and the workspace
+              file list; do not assume beans that no file declares.
+            - If a needed bean does not exist, create it in this task (for example a @Bean for java.time.Clock, an
+              Executor or a RestClient). @ConfigurationProperties classes need @EnableConfigurationProperties or
+              @ConfigurationPropertiesScan. An interface needs exactly one implementing bean, or @Primary/@Qualifier.
+            - Keep every new component in a package under the application class, and never rely on beans that exist
+              only in test code.
+            - Mention the beans this task adds or requires in the summary.
             """;
 
     /**
@@ -83,7 +96,9 @@ final class Prompts {
                symbol/location details.
             2. Find the root cause in the code shown. The file named in an error is often only the caller: the cause
                can be the signature of a class it uses, a missing or non-public method, a wrong type, SQL that the
-               database does not accept, or a wrong expectation in a test.
+               database does not accept, or a wrong expectation in a test. For UnsatisfiedDependencyException,
+               NoSuchBeanDefinitionException or "required a bean of type ... that could not be found", add the missing
+               bean (a component class or a @Bean method) instead of changing the class that needs it.
             3. Make the smallest change that fixes it. Fix the production code; change a test only if the test
                contradicts the task or the acceptance criteria. Never delete, disable or weaken a test to make it pass.
             4. Keep every public method, field and constructor that other code uses.
