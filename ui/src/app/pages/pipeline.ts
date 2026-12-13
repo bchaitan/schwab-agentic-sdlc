@@ -258,7 +258,7 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
                 }
                 @case ('failed') {
                   <h3>{{ stageLabel(a.stage) }} failed and escalated to you</h3>
-                  <p>{{ a.error }}</p>
+                  <pre class="errfull">{{ a.error }}</pre>
                   <div class="row">
                     <input [(ngModel)]="note" placeholder="Guidance for the agent" class="grow" />
                     <button class="primary" (click)="retryLive(a.stage)" [disabled]="busyAction()">↻ Retry with guidance</button>
@@ -380,6 +380,8 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
     .w140 { width: 140px; }
     .amend { margin-top: 10px; } .amend summary { cursor: pointer; color: var(--accent); }
     .split { display: grid; grid-template-columns: 1.05fr 1fr; gap: 12px; margin-top: 12px; }
+    .errfull { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; font-size: 13px; background: var(--soft); padding: 8px 10px; border-radius: 6px; }
+    .now li { overflow-wrap: anywhere; }
     .narrator h2, .inspector h2 { margin: 0 0 10px; font-size: 20px; }
     .now { border-left: 5px solid var(--accent); padding: 10px 14px; border-radius: 8px; background: var(--soft); }
     .now-title { font-weight: 700; font-size: 18px; margin-bottom: 4px; }
@@ -605,7 +607,7 @@ export class Pipeline implements OnInit, OnDestroy {
         });
         return { kind: 'input' as const, stage: name, risk: '', reasons: [], questions, error: '' };
       }
-      if (s.status === 'FAILED') return { kind: 'failed' as const, stage: name, risk: '', reasons: [], questions: [], error: (s.lastError ?? '').split('\n')[0] };
+      if (s.status === 'FAILED') return { kind: 'failed' as const, stage: name, risk: '', reasons: [], questions: [], error: s.lastError ?? '' };
     }
     if (d.run.status === 'HALTED') return { kind: 'halted' as const, stage: '', risk: '', reasons: [], questions: [], error: '' };
     return null;

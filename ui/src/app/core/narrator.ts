@@ -107,7 +107,7 @@ export function narrate(e: RunEvent): Narration {
         text: 'An automated check rejected the output, so it will not be passed on. The reasons become feedback for the next attempt.',
         detail: list(p.reasons).slice(0, 6).map((r) => short(r)) };
     case 'STAGE_ERROR':
-      return { ...base, tone: 'bad', title: `${who} hit an error`, text: short(String(p.error ?? ''), 300) };
+      return { ...base, tone: 'bad', title: `${who} hit an error`, text: String(p.error ?? '') };
     case 'ROLLBACK':
       return { ...base, tone: 'warn', title: 'Rollback',
         text: `The workspace was reset from ${String(p.from ?? '').slice(0, 7)} to the last good checkpoint ${String(p.to ?? '').slice(0, 7)} (${p.reason}). No half-finished change survives.` };
@@ -137,13 +137,19 @@ export function narrate(e: RunEvent): Narration {
       return { ...base, tone: 'warn', title: 'Dynamic re-plan',
         text: `${who}'s artifact changed (content hash ${String(p.oldArtifact ?? '').slice(0, 8)} → ${String(p.newArtifact ?? '').slice(0, 8)}), so only the stages that depend on it are marked stale and recomputed: ${list(p.invalidated).map(stageLabel).join(', ') || 'none'}.` };
     case 'LLM_CALL_FAILED':
-      return { ...base, tone: 'warn', title: 'Model call failed', text: `${p.provider}: ${short(String(p.message ?? ''), 220)} (${p.kind})` };
+      return { ...base, tone: 'warn', title: p.kind === 'REFUSAL' ? `Model declined the request (${p.provider})` : `Model call failed (${p.provider}, ${p.kind})`,
+        text: p.kind === 'REFUSAL'
+          ? "The provider's safety classifier declined this call. The gateway sends the same request to the next model in the chain; the run only fails if every model declines."
+          : 'The gateway will try the next model in the chain.',
+        detail: [String(p.message ?? '')] };
     case 'LLM_FALLBACK_USED':
-      return { ...base, tone: 'warn', title: 'Fallback model used', text: `The primary model failed (${short(String(p.primaryError ?? ''), 120)}), so the request was served by ${p.servedBy}.` };
+      return { ...base, tone: 'warn', title: `Fallback model used: ${p.servedBy}`,
+        text: `The primary model did not answer, so the request was served by ${p.servedBy} and the run continued.`,
+        detail: [`Primary model error: ${String(p.primaryError ?? '')}`] };
     case 'STAGE_FAILED':
       return { ...base, tone: 'bad', title: `${who} failed: escalated to a human`,
         text: 'The retry budget is exhausted. The workspace is back at the last good checkpoint and the run stops safely until a person intervenes.',
-        detail: list(p.reasons).slice(0, 5).map((r) => short(r)).concat(p.reason ? [String(p.reason)] : []) };
+        detail: list(p.reasons).slice(0, 5).map((r) => String(r)).concat(p.reason ? [String(p.reason)] : []) };
     case 'STAGE_HALTED':
       return { ...base, tone: 'warn', title: `${who} halted`, text: `Safe-stop: ${p.reason}` };
     case 'SAFE_STOP_REQUESTED':
