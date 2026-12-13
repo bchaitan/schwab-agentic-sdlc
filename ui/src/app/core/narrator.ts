@@ -103,6 +103,10 @@ export function narrate(e: RunEvent): Narration {
         : { ...base, tone: 'info', title: `Fixing only ${list(p.tasks).join(', ')}`,
             text: `The Software Engineer traced the failures back to the tasks that own the failing files and tests, restored the previous implementation and re-runs only ${list(p.tasks).join(', ')}.${list(p.kept).length ? ` Tasks ${list(p.kept).join(', ')} are kept as they were.` : ''}`,
             detail: Object.entries(p.evidence ?? {}).map(([t, files]) => `${t} ← ${list(files).map((f: string) => f.split('/').pop()).join(', ')}`) };
+    case 'UNSEEN_EDIT_BLOCKED':
+      return { ...base, tone: 'warn', title: `Blocked a blind rewrite in task ${p.task}`,
+        text: `The model tried to change existing file(s) it had not been shown. Rewriting a file from memory drops methods other code relies on, so these edits were discarded. If the change was needed, the next check names the file and it is shown to the model.`,
+        detail: list(p.files) };
     case 'TASK_CHECK':
       return { ...base, tone: p.ok ? 'ok' : 'warn',
         title: p.ok ? `Task ${p.task} checked: build and tests pass` : `Task ${p.task} check failed${p.round ? ` (after fix ${p.round})` : ''}`,

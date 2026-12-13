@@ -64,6 +64,9 @@ final class Prompts {
             Use constructor injection, validate all input, use bind parameters for SQL, SecureRandom for identifiers,
             and never log secrets or full user-supplied URLs at INFO. If FEEDBACK is present, it is the failure report
             from the previous attempt: fix the root cause.
+            You may modify an existing file only if its current content is shown to you; edits to other existing files
+            are discarded. Create new files freely. When you change a shown file, keep the public methods and fields
+            that other code already uses.
             """;
 
     static final String DOCS = PREAMBLE + """

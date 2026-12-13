@@ -688,7 +688,7 @@ impact_analysis, design, plan, implement, test, security_review, docs, release_r
   <tr><td>Max changed lines per implementation (blocking)</td><td>12000</td><td><code>SDLC_MAX_CHANGED_LINES</code> environment variable</td></tr>
   <tr><td>Model calls per run</td><td>300</td><td><code>SDLC_MAX_LLM_CALLS</code> environment variable</td></tr>
   <tr><td>Run wall-clock budget</td><td>180 min</td><td><code>SDLC_RUN_BUDGET_MINUTES</code> environment variable</td></tr>
-  <tr><td>Software Engineer compiles and runs each task's tests before the next task (fixing up to 2 rounds)</td><td>on for live runs, off for replay</td><td><code>SDLC_TASK_CHECKS=on</code> or <code>off</code></td></tr>
+  <tr><td>Software Engineer compiles and runs each task's tests before the next task (fixing up to 2 rounds; each fix sees the real compiler errors and the files they point to, and edits to files the model was not shown are blocked)</td><td>on for live runs, off for replay</td><td><code>SDLC_TASK_CHECKS=on</code> or <code>off</code></td></tr>
   <tr><td>Changed lines that make a change HIGH risk</td><td>400</td><td rowspan="3"><code>engine/OrchestratorConfig.java</code><br>(rebuild after changing)</td></tr>
   <tr><td>Test stage timeout</td><td>15 min</td></tr>
   <tr><td>Parallel stages</td><td>4</td></tr>

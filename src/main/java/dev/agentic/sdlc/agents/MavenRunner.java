@@ -78,13 +78,16 @@ final class MavenRunner {
         reader.join(5000);
         long duration = System.currentTimeMillis() - start;
         String tail;
+        List<String> compileErrors;
         synchronized (lines) {
-            // JVM banner lines ("Picked up JAVA_TOOL_OPTIONS ...") can carry host proxy settings: keep them out of artifacts
-            List<String> kept = lines.stream().filter(l -> !l.startsWith("Picked up ")).toList();
+            // JVM banner lines ("Picked up JAVA_TOOL_OPTIONS ...") can carry host proxy settings: keep them out of artifacts,
+            // and Maven's closing boilerplate would otherwise push the real errors out of the tail
+            List<String> kept = lines.stream().filter(l -> !l.startsWith("Picked up ") && !BOILERPLATE.matcher(l).find()).toList();
             tail = String.join("\n", kept.subList(Math.max(0, kept.size() - 60), kept.size()));
+            compileErrors = compileErrors(kept, ws);
         }
         int total = 0, failed = 0, errors = 0, skipped = 0;
-        List<String> failures = new ArrayList<>();
+        List<String> failures = new ArrayList<>(compileErrors);
         Path reports = ws.resolve("target/surefire-reports");
         if (Files.isDirectory(reports)) {
             try (Stream<Path> s = Files.list(reports)) {
@@ -114,6 +117,42 @@ final class MavenRunner {
             failures.add("build failed (exit " + (finished ? exit : "timeout") + ") - see output tail");
         }
         return new Result(finished, exit, total, failed, errors, skipped, failures, tail, duration);
+    }
+
+    private static final Pattern BOILERPLATE = Pattern.compile(
+            "^\\[ERROR\\] (-> \\[Help|To see the full stack trace|Re-run Maven|For more information about|\\[Help \\d\\] http|Failed to execute goal|\\s*$)");
+    private static final Pattern COMPILE_ERROR = Pattern.compile("^\\[ERROR\\] (.+?\\.java):\\[(\\d+),\\d+\\] (.*)$");
+
+    /**
+     * Compiler errors as one line each, with the workspace-relative file, the line, the message and javac's
+     * {@code symbol:} / {@code location:} details, deduplicated (Maven prints each error twice) and capped at 30.
+     *
+     * @param lines build output
+     * @param ws    workspace root, stripped from absolute paths
+     * @return e.g. {@code compile error src/main/java/a/B.java:52: cannot find symbol (symbol: method x(); location: class a.C)}
+     */
+    static List<String> compileErrors(List<String> lines, Path ws) {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        String root = ws.toAbsolutePath().normalize().toString().replace('\\', '/');
+        for (int i = 0; i < lines.size() && out.size() < 30; i++) {
+            Matcher m = COMPILE_ERROR.matcher(lines.get(i));
+            if (!m.find()) continue;
+            String file = m.group(1).replace('\\', '/');
+            if (file.startsWith(root + "/")) file = file.substring(root.length() + 1);
+            int src = file.indexOf("src/");
+            if (src > 0) file = file.substring(src);
+            StringBuilder e = new StringBuilder("compile error " + file + ":" + m.group(2) + ": " + m.group(3).trim());
+            List<String> details = new ArrayList<>();
+            for (int j = i + 1; j < lines.size() && j <= i + 4; j++) {
+                String d = lines.get(j).trim();
+                if (d.startsWith("symbol:") || d.startsWith("location:") || d.startsWith("required:") || d.startsWith("found:")
+                        || d.startsWith("reason:")) details.add(d.replaceAll("\\s+", " "));
+                else break;
+            }
+            if (!details.isEmpty()) e.append(" (").append(String.join("; ", details)).append(")");
+            out.add(e.toString());
+        }
+        return new ArrayList<>(out);
     }
 
     /**

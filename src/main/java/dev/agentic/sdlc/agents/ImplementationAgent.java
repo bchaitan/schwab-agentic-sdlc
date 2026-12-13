@@ -90,6 +90,7 @@ public final class ImplementationAgent implements Agent {
                                     + " change only what this task needs to fix the root cause."))
                     + LlmAgents.feedbackSection(ctx);
             LlmResult<ChangeSet> r = ctx.llm().generate(ctx.request(Prompts.IMPLEMENT, user, task.id(), 32000), ChangeSet.class);
+            r = onlySeenFiles(ctx, task, r, dedupePaths(files));
             record(ctx, task, r, all, decisions, summaries, providers);
             ctx.event("TASK_COMPLETED", Map.of("task", task.id(), "files", r.value().files().stream().map(FileChange::path).toList(),
                     "provider", r.provider()));
@@ -155,12 +156,15 @@ public final class ImplementationAgent implements Agent {
             if (res.ok() || round >= MAX_FIX_ROUNDS) return;
 
             String report = "Your code for this task was built and its tests were run, and that failed.\n"
-                    + "Failures:\n- " + String.join("\n- ", res.failures()) + "\n\nBuild output (tail):\n" + res.tail();
-            List<String> related = new ArrayList<>(task.files() == null ? List.of() : task.files());
-            related.addAll(referencedFiles(ctx, res));
+                    + "Failures:\n- " + String.join("\n- ", res.failures()) + "\n\nBuild output (tail):\n" + res.tail()
+                    + "\n\nThe errors may be in files written by earlier tasks: their current contents are shown above."
+                    + " Fix the root cause with the smallest change; keep every existing public method and field that other code uses.";
+            List<String> related = new ArrayList<>(referencedFiles(ctx, res));
+            related.addAll(task.files() == null ? List.of() : task.files());
+            related = dedupePaths(related);
             String user = LlmAgents.section("TASK", Json.pretty(task))
                     + LlmAgents.section("DESIGN", Json.pretty(design))
-                    + LlmAgents.section("CURRENT FILES (this task's files and files named in the errors)", fileContents(ctx, dedupePaths(related)))
+                    + LlmAgents.section("CURRENT FILES (files named in the errors, the types they refer to, and this task's files)", fileContents(ctx, related))
                     + LlmAgents.section("ALL WORKSPACE FILES", String.join("\n", ctx.workspace().listFiles()))
                     + LlmAgents.section("FEEDBACK (your build/test check failed: fix the root cause)", report);
             LlmResult<ChangeSet> fix;
@@ -172,6 +176,7 @@ public final class ImplementationAgent implements Agent {
                         "summary", "no fix produced (" + e.kind() + "); the QA stage will report it"));
                 return;
             }
+            fix = onlySeenFiles(ctx, task, fix, related);
             record(ctx, task, fix, all, decisions, summaries, providers);
             testClasses.addAll(testClasses(fix.value()));
             ctx.event("TASK_FIXED", Map.of("task", task.id(), "round", round + 1,
@@ -214,19 +219,43 @@ public final class ImplementationAgent implements Agent {
 
     private static final java.util.regex.Pattern SRC_PATH = java.util.regex.Pattern.compile("(src/(?:main|test)/java/[\\w/$.-]+?\\.java)");
 
-    /** Workspace files named in compiler errors or failing test names, capped at six. */
-    private static List<String> referencedFiles(StageContext ctx, MavenRunner.Result res) {
+    private static final java.util.regex.Pattern FQN = java.util.regex.Pattern.compile("\\b((?:[a-z_][\\w]*\\.){2,}[A-Z][\\w]*)");
+
+    /**
+     * Workspace files a failed check points to, capped at ten: files named in compiler errors, failing test classes,
+     * and the types the errors refer to (e.g. {@code location: variable p of type a.b.AppProperties}), so the model
+     * sees the class that is missing a method instead of guessing its contents.
+     */
+    static List<String> referencedFiles(StageContext ctx, MavenRunner.Result res) {
         Set<String> out = new LinkedHashSet<>();
-        java.util.regex.Matcher m = SRC_PATH.matcher(res.tail() + "\n" + String.join("\n", res.failures()));
-        while (m.find() && out.size() < 6) if (ctx.workspace().exists(m.group(1))) out.add(m.group(1));
-        for (String f : res.failures()) {
-            int hash = f.indexOf('#');
-            if (hash > 0 && out.size() < 6) {
-                String path = "src/test/java/" + f.substring(0, hash).replace('.', '/') + ".java";
-                if (ctx.workspace().exists(path)) out.add(path);
-            }
+        String text = String.join("\n", res.failures()) + "\n" + res.tail();
+        java.util.regex.Matcher m = SRC_PATH.matcher(text);
+        while (m.find() && out.size() < 10) if (ctx.workspace().exists(m.group(1))) out.add(m.group(1));
+        m = FQN.matcher(text);
+        while (m.find() && out.size() < 10) {
+            String rel = m.group(1).replace('.', '/') + ".java";
+            for (String root : List.of("src/main/java/", "src/test/java/")) if (ctx.workspace().exists(root + rel)) out.add(root + rel);
         }
         return List.copyOf(out);
+    }
+
+    /**
+     * Drops edits to existing files the model was not shown. A model that rewrites a file from memory loses whatever
+     * it could not see (methods other code calls), which then breaks the build somewhere else. New files are always
+     * allowed; a dropped edit is logged, and if it mattered the next check names the file so it is shown next time.
+     */
+    private static LlmResult<ChangeSet> onlySeenFiles(StageContext ctx, Task task, LlmResult<ChangeSet> r, List<String> shown) {
+        Set<String> seen = new HashSet<>(shown);
+        List<FileChange> keep = new ArrayList<>();
+        List<String> dropped = new ArrayList<>();
+        for (FileChange f : r.value().files()) {
+            if (seen.contains(f.path()) || !ctx.workspace().exists(f.path())) keep.add(f);
+            else dropped.add(f.path());
+        }
+        if (dropped.isEmpty()) return r;
+        ctx.event("UNSEEN_EDIT_BLOCKED", Map.of("task", task.id(), "files", dropped));
+        ChangeSet cs = new ChangeSet(r.value().summary(), keep, r.value().decisions());
+        return new LlmResult<>(cs, r.provider(), r.model(), r.inputTokens(), r.outputTokens(), r.latencyMs());
     }
 
     private static List<String> dedupePaths(List<String> paths) {
