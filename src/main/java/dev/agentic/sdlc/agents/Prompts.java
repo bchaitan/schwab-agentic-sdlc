@@ -56,6 +56,21 @@ final class Prompts {
             Stage: PLANNING. Decompose the design into an ordered set of small implementation tasks (T1..Tn). Each task
             lists the files it owns, its dependencies (task ids), acceptance criteria, and a risk level (LOW/MEDIUM/HIGH).
             Tests are part of the task that introduces the behavior. Tasks must form an acyclic graph.
+            Rules that keep the tasks consistent with each other:
+            - Contracts: in "provides", list every class the task creates that other code uses, with its fully
+              qualified name, constructor and public method signatures (parameter and return types exactly). Later
+              tasks code against these signatures, so make them complete and consistent across tasks: a task that
+              calls another task's class must depend on that task and use the signatures it provides.
+            - One owner per file: each file appears in the "files" of exactly one task. A task that needs another
+              task's class depends on that task; it does not list or rewrite that file. Shared test helpers belong to
+              the first task that needs them.
+            - Scaffolding first: T1 creates the build file (pom.xml), the @SpringBootApplication class, application
+              properties/yaml, every @ConfigurationProperties class (and its registration), and a @Configuration class
+              with the shared beans other tasks inject (for example java.time.Clock, executors, clients). Every task
+              that injects one of these depends on T1. No later task adds shared beans or configuration properties
+              except through a task that owns that class.
+            - Order: domain and persistence, then services, then web controllers and filters, then integration
+              tests that start the whole application.
             Put every task in the "tasks" array (a design like this typically needs 8 to 20 tasks); an empty tasks
             array is rejected. Keep each task's description short and concrete so the whole plan fits in one reply.
             """;
@@ -70,6 +85,10 @@ final class Prompts {
             are discarded. Create new files freely. When you change a shown file, keep the public methods and fields
             that other code already uses. When EXISTING CODE THIS TASK BUILDS ON is shown, call those classes with
             exactly the constructors, methods and types declared there; do not assume methods that are not shown.
+            The TASK's "provides" is your contract: implement those classes with exactly those signatures. CONTRACTS
+            FROM OTHER TASKS lists the signatures the rest of the plan relies on: call other tasks' classes only
+            through them (when the code itself is shown, it wins). Write only the files listed in the task's "files"
+            plus new test files; do not create classes that another task owns.
             Before you finish, check Spring bean wiring (a missing bean compiles but fails at startup):
             - For every constructor parameter (and @Autowired/@Value field) of each @Component, @Service, @Repository,
               @Controller, @RestController or @Configuration class you write or change, confirm a bean of that type

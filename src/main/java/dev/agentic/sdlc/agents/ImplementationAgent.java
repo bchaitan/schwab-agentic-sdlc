@@ -90,6 +90,7 @@ public final class ImplementationAgent implements Agent {
             boolean revising = !why.isEmpty();
             if (!revising) {
                 user = LlmAgents.section("TASK", Json.pretty(task))
+                        + contractsSection(task, ordered)
                         + LlmAgents.section("CURRENT FILES OWNED BY THIS TASK", fileContents(ctx, dedupePaths(files)))
                         + (uses.isEmpty() ? "" : LlmAgents.section("EXISTING CODE THIS TASK BUILDS ON (written by earlier tasks: call these classes exactly as declared here)",
                                 fileContents(ctx, uses)))
@@ -111,7 +112,7 @@ public final class ImplementationAgent implements Agent {
             record(ctx, task, r, all, decisions, summaries, providers);
             ctx.event("TASK_COMPLETED", Map.of("task", task.id(), "files", r.value().files().stream().map(FileChange::path).toList(),
                     "provider", r.provider()));
-            if (check) checkAndFix(ctx, task, fixSystem, r.value(), all, decisions, summaries, providers);
+            if (check) checkAndFix(ctx, task, ordered, fixSystem, r.value(), all, decisions, summaries, providers);
         }
         ChangeSet merged = new ChangeSet(String.join("\n", summaries), dedupe(all), decisions);
         return StageOutput.of(merged, decisions, String.join(",", providers))
@@ -141,7 +142,7 @@ public final class ImplementationAgent implements Agent {
      * those tests fail, the same task is sent back to the model with the failures (up to {@link #MAX_FIX_ROUNDS}
      * times). A task that still fails does not stop the stage: the QA Engineer's full test run is the gate.
      */
-    private void checkAndFix(StageContext ctx, Task task, String system, ChangeSet first, List<FileChange> all,
+    private void checkAndFix(StageContext ctx, Task task, List<Task> planTasks, String system, ChangeSet first, List<FileChange> all,
                              List<Decision> decisions, List<String> summaries, Set<String> providers) {
         if (!ctx.workspace().exists("pom.xml")) return;
         Set<String> testClasses = new LinkedHashSet<>(testClasses(first));
@@ -179,6 +180,7 @@ public final class ImplementationAgent implements Agent {
                             "- " + String.join("\n- ", res.failures()))
                     + LlmAgents.section("CURRENT CODE (files named in the errors, the classes they use, and this task's files)", fileContents(ctx, related))
                     + LlmAgents.section("TASK (what this code is meant to do)", Json.pretty(task))
+                    + contractsSection(task, planTasks)
                     + LlmAgents.section("BUILD OUTPUT (last lines)", res.tail())
                     + LlmAgents.section("REMINDER", "Fix every failure under FAILURES TO FIX at its root cause, with the smallest change."
                             + " Keep every public method, field and constructor that other code uses.");
@@ -247,6 +249,20 @@ public final class ImplementationAgent implements Agent {
             throw new IllegalArgumentException(env + " must be low, medium, high, xhigh, max or default, not " + v);
         }
         return v;
+    }
+
+    /**
+     * The public contracts ("provides") the other tasks declare, so a task calls classes that do not exist yet, or
+     * whose code is not shown, with the planned signatures instead of guessing them.
+     */
+    static String contractsSection(Task task, List<Task> all) {
+        StringBuilder b = new StringBuilder();
+        for (Task t : all) {
+            if (t.id().equals(task.id()) || t.provides() == null || t.provides().isEmpty()) continue;
+            b.append(t.id()).append(" (").append(t.title()).append("):\n");
+            for (String p : t.provides()) b.append("- ").append(p).append('\n');
+        }
+        return b.isEmpty() ? "" : LlmAgents.section("CONTRACTS FROM OTHER TASKS (planned public signatures; call them exactly)", b.toString());
     }
 
     static final int CONTEXT_MAX_FILES = 20;

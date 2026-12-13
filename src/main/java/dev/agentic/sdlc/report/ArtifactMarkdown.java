@@ -153,6 +153,12 @@ public final class ArtifactMarkdown {
             ac.forEach(a -> md.append("- ").append(oneLine(a.asText())).append('\n'));
             md.append('\n');
         }
+        JsonNode pr = t.path("provides");
+        if (pr.isArray() && !pr.isEmpty()) {
+            md.append("**Provides (contract):**\n\n");
+            pr.forEach(a -> md.append("- `").append(oneLine(a.asText()).replace("`", "'")).append("`\n"));
+            md.append('\n');
+        }
     }
 
     /** A file change: path, action and the full content as a fenced code block. */

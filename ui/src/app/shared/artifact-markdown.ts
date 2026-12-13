@@ -91,6 +91,7 @@ function task(md: string[], t: any): void {
   if (str(t.description).trim()) md.push(str(t.description).trim() + '\n\n');
   md.push((t.risk ? `- **Risk:** ${t.risk}\n` : '') + `- **Depends on:** ${join(t.dependsOn, 'none')}\n- **Files:** ${join(t.files, 'none')}\n\n`);
   if (Array.isArray(t.acceptanceCriteria) && t.acceptanceCriteria.length) md.push('**Acceptance criteria:**\n\n' + t.acceptanceCriteria.map((x: any) => `- ${oneLine(x)}`).join('\n') + '\n\n');
+  if (Array.isArray(t.provides) && t.provides.length) md.push('**Provides (contract):**\n\n' + t.provides.map((x: any) => '- `' + oneLine(x).replace(/`/g, "'") + '`').join('\n') + '\n\n');
 }
 
 function fileChange(md: string[], f: any): void {

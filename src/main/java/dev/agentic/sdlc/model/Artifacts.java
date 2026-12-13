@@ -109,6 +109,8 @@ public final class Artifacts {
      * @param files              files the task owns
      * @param acceptanceCriteria how to tell it is done
      * @param risk               LOW, MEDIUM or HIGH
+     * @param provides           the public contract this task creates, one entry per class: its constructor and public
+     *                           method signatures, which later tasks call exactly as written
      */
     public record Task(
             String id,
@@ -117,7 +119,18 @@ public final class Artifacts {
             List<String> dependsOn,
             List<String> files,
             List<String> acceptanceCriteria,
-            @JsonPropertyDescription("LOW, MEDIUM or HIGH") String risk) {}
+            @JsonPropertyDescription("LOW, MEDIUM or HIGH") String risk,
+            @JsonPropertyDescription("Public contract this task creates, one entry per class, e.g. "
+                    + "\"com.example.repo.ClickRepository: ClickRepository(JdbcTemplate jdbc); void insertClick(long linkId, Instant clickedAt, String referrerHost)\". "
+                    + "Empty for tasks that only add tests or configuration files.")
+            List<String> provides) {
+
+        /** A task without a declared contract (older plans and fixtures). */
+        public Task(String id, String title, String description, List<String> dependsOn, List<String> files,
+                    List<String> acceptanceCriteria, String risk) {
+            this(id, title, description, dependsOn, files, acceptanceCriteria, risk, List.of());
+        }
+    }
 
     /** Output of the Delivery Planner: an acyclic set of small tasks. */
     public record Plan(List<Task> tasks, List<Decision> decisions) {}
