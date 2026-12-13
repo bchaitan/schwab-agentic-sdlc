@@ -56,6 +56,8 @@ final class Prompts {
             Stage: PLANNING. Decompose the design into an ordered set of small implementation tasks (T1..Tn). Each task
             lists the files it owns, its dependencies (task ids), acceptance criteria, and a risk level (LOW/MEDIUM/HIGH).
             Tests are part of the task that introduces the behavior. Tasks must form an acyclic graph.
+            Put every task in the "tasks" array (a design like this typically needs 8 to 20 tasks); an empty tasks
+            array is rejected. Keep each task's description short and concrete so the whole plan fits in one reply.
             """;
 
     static final String IMPLEMENT = PREAMBLE + """

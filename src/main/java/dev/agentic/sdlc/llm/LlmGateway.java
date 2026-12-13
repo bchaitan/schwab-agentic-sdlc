@@ -82,6 +82,17 @@ public final class LlmGateway {
      * @throws LlmException the last provider's failure if all fail, or BUDGET_EXCEEDED
      */
     public <T> LlmResult<T> generate(LlmRequest req, Class<T> type) {
+        return generate(req, type, v -> null);
+    }
+
+    /**
+     * Like {@link #generate(LlmRequest, Class)}, but a reply that parses yet fails {@code check} (for example a plan
+     * with no tasks) counts as INVALID_OUTPUT: it is logged with a snippet of what the model returned
+     * ({@code LLM_OUTPUT_REJECTED}) and the next provider in the chain is tried.
+     *
+     * @param check returns null for an acceptable reply, otherwise the reason it is rejected
+     */
+    public <T> LlmResult<T> generate(LlmRequest req, Class<T> type, java.util.function.Function<T, String> check) {
         if (calls.incrementAndGet() > maxCallsPerRun) {
             throw new LlmException(LlmException.Kind.BUDGET_EXCEEDED, "LLM call budget of " + maxCallsPerRun + " exhausted");
         }
@@ -92,6 +103,13 @@ public final class LlmGateway {
             long start = System.currentTimeMillis();
             try {
                 LlmResult<T> r = p.generate(req, type);
+                String rejected = check.apply(r.value());
+                if (rejected != null) {
+                    String json = String.valueOf(dev.agentic.sdlc.util.Json.pretty(r.value()));
+                    store.event(req.runId(), "LLM_OUTPUT_REJECTED", req.stage(), Map.of("provider", r.provider(), "reason", rejected,
+                            "outputTokens", r.outputTokens(), "output", json.length() > 4000 ? json.substring(0, 4000) + "..." : json));
+                    throw new LlmException(LlmException.Kind.INVALID_OUTPUT, r.provider() + ": " + rejected);
+                }
                 store.llmCall(req.runId(), req.stage(), r.provider(), r.model(), r.inputTokens(), r.outputTokens(), r.latencyMs(), "OK");
                 if (i > 0) {
                     store.event(req.runId(), "LLM_FALLBACK_USED", req.stage(),

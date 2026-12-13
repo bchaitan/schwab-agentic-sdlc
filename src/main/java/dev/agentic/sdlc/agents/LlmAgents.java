@@ -129,7 +129,9 @@ public final class LlmAgents {
                     + section("DESIGN", Json.pretty(design))
                     + section("IMPACT", impact.map(Json::pretty).orElse("(greenfield: no existing code)"))
                     + feedbackSection(ctx);
-            LlmResult<Plan> r = ctx.llm().generate(ctx.request(Prompts.PLAN, user, null, 16000), Plan.class);
+            // an empty plan is treated like an invalid reply: logged with what the model returned, then the next model is tried
+            LlmResult<Plan> r = ctx.llm().generate(ctx.request(Prompts.PLAN, user, null, 32000), Plan.class,
+                    p -> p.tasks() == null || p.tasks().isEmpty() ? "plan has no tasks" : null);
             return StageOutput.of(r.value(), r.value().decisions(), r.provider());
         }
     }

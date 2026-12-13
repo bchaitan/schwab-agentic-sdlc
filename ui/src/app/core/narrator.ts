@@ -105,6 +105,10 @@ export function narrate(e: RunEvent): Narration {
         : { ...base, tone: 'info', title: `Fixing only ${list(p.tasks).join(', ')}`,
             text: `The Software Engineer traced the failures back to the tasks that own the failing files and tests, restored the previous implementation and re-runs only ${list(p.tasks).join(', ')}.${list(p.kept).length ? ` Tasks ${list(p.kept).join(', ')} are kept as they were.` : ''}`,
             detail: Object.entries(p.evidence ?? {}).map(([t, files]) => `${t} ← ${list(files).map((f: string) => f.split('/').pop()).join(', ')}`) };
+    case 'LLM_OUTPUT_REJECTED':
+      return { ...base, tone: 'warn', title: `Reply from ${p.provider} rejected: ${p.reason}`,
+        text: `The model answered, but the answer was unusable (${p.reason}), so the next model in the fallback chain is asked instead. What the model returned is kept in the audit log.`,
+        detail: [String(p.output ?? '').slice(0, 300)] };
     case 'TASK_CONTEXT':
       return { ...base, tone: 'info', title: `Task ${p.task}: reading the code it builds on`,
         text: `Before writing task ${p.task}, the Software Engineer is shown the current code of ${list(p.files).length} class(es) written by earlier tasks, so it calls them with their real signatures.`,
