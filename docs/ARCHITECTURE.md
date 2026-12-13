@@ -239,6 +239,7 @@ it. `--auto-approve all` exists for unattended demos and is recorded as `auto-ap
 | Deterministic test/security/release stages | LLM "reviews" | Facts beat opinions: Maven runs the tests, the policy engine scans the code, the checklist cites evidence |
 | Typed records as structured-output schema | Free-text agent chat | Gates can validate, artifacts are hashable and diffable, prompts stay small |
 | Per-task implementation calls | One giant call | Smaller outputs, progress visible per task, safe-stop between tasks |
+| Per-task build/test check inside implement | Only the QA stage runs tests | Like a developer running their tests before moving on: after each task the agent compiles and runs that task's tests (`-Dtest=...`), and fixes the task with the errors in hand (up to 2 rounds). Errors surface at the task that caused them instead of after the whole plan, and a failing task no longer forces every task to be regenerated. The QA stage's full `mvn test` stays the independent gate. On for live runs, off for replay (`SDLC_TASK_CHECKS=on/off`) |
 | Git checkpoints for rollback | File snapshots | Exact, cheap, and the per-stage diff is the review artifact |
 | Reference-replay provider | Always live | Reproducible demos and CI without credentials or cost; always labeled as replay in reports and the audit log |
 | SQLite store | Postgres, event bus | Single-node prototype; portable schema |

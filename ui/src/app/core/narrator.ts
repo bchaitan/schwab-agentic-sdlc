@@ -96,6 +96,17 @@ export function narrate(e: RunEvent): Narration {
       return { ...base, tone: 'info', title: `Task ${p.task} implemented`,
         text: `The Software Engineer finished plan task ${p.task}${p.provider ? ` (served by ${p.provider})` : ''} and wrote ${list(p.files).length} file(s) into the workspace.`,
         detail: list(p.files).slice(0, 8) };
+    case 'TASK_CHECK':
+      return { ...base, tone: p.ok ? 'ok' : 'warn',
+        title: p.ok ? `Task ${p.task} checked: build and tests pass` : `Task ${p.task} check failed${p.round ? ` (after fix ${p.round})` : ''}`,
+        text: p.ok
+          ? `Before moving on, the Software Engineer compiled the code and ran the tests it wrote for task ${p.task}: ${p.summary}.`
+          : `The Software Engineer compiled the code and ran task ${p.task}'s own tests, and they failed. ${p.round < 2 ? 'It fixes the task now, with the errors in hand, before starting the next one.' : 'It moves on; the QA Engineer\'s full test run will catch anything left.'}`,
+        detail: p.ok ? list(p.tests).slice(0, 8) : [String(p.summary ?? '')] };
+    case 'TASK_FIXED':
+      return { ...base, tone: 'info', title: `Task ${p.task} fixed (round ${p.round})`,
+        text: `The Software Engineer rewrote task ${p.task} using the compiler and test errors${p.provider ? ` (served by ${p.provider})` : ''}. The check runs again.`,
+        detail: list(p.files).slice(0, 8) };
     case 'STAGE_OUTPUT':
       return { ...base, tone: 'handoff', title: `${who} handed over its ${shortType(e.stage ?? '')}`,
         text: `The output passed its exit gate. It is stored as an immutable, content-hashed artifact (${String(p.artifact ?? '').slice(0, 12)}) and handed to the next agents. Risk assessed: ${p.risk}.${p.checkpoint ? ` Code checkpoint committed: ${String(p.checkpoint).slice(0, 7)}.` : ''}`,

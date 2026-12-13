@@ -27,10 +27,6 @@ public final class DeterministicAgents {
      * QA Engineer. Runs {@code mvn test} on the workspace and parses the Surefire XML reports. No AI model involved.
      */
     public static final class TestAgent implements Agent {
-        private static final Pattern SUITE = Pattern.compile("<testsuite[^>]*?tests=\"(\\d+)\"[^>]*?>");
-        private static final Pattern ATTR = Pattern.compile("(tests|failures|errors|skipped)=\"(\\d+)\"");
-        private static final Pattern CASE_FAIL = Pattern.compile(
-                "<testcase[^>]*name=\"([^\"]+)\"[^>]*classname=\"([^\"]+)\"[^>]*>\\s*<(failure|error)(?:\\s[^>]*?message=\"([^\"]*)\")?", Pattern.DOTALL);
 
         /** @return {@code test} */
         public String stage() { return PipelineGraph.TEST; }
@@ -47,85 +43,11 @@ public final class DeterministicAgents {
             if (!Files.exists(ws.resolve("pom.xml"))) {
                 return StageOutput.of(new TestReport(false, 0, 0, 0, 0, 0, List.of("no pom.xml in workspace"), "", 0), List.of(), "deterministic");
             }
-            deleteRecursively(ws.resolve("target/surefire-reports"));
-            List<String> cmd = new ArrayList<>(ctx.config().mavenCommand());
-            cmd.addAll(List.of("-B", "-q", "-f", ws.resolve("pom.xml").toString(), "test"));
-            long start = System.currentTimeMillis();
-            Process p = new ProcessBuilder(cmd).directory(ws.toFile()).redirectErrorStream(true).start();
-            List<String> lines = new ArrayList<>();
-            Thread reader = new Thread(() -> {
-                try (var r = p.inputReader(StandardCharsets.UTF_8)) {
-                    String l;
-                    while ((l = r.readLine()) != null) synchronized (lines) { lines.add(l); }
-                } catch (IOException ignored) {
-                    // process ended
-                }
-            });
-            reader.start();
-            boolean finished = p.waitFor(ctx.config().testTimeout().toMillis(), TimeUnit.MILLISECONDS);
-            if (!finished) p.destroyForcibly();
-            reader.join(5000);
-            long duration = System.currentTimeMillis() - start;
-            String tail;
-            synchronized (lines) {
-                // JVM banner lines ("Picked up JAVA_TOOL_OPTIONS ...") can carry host proxy settings: keep them out of artifacts
-                List<String> kept = lines.stream().filter(l -> !l.startsWith("Picked up ")).toList();
-                tail = String.join("\n", kept.subList(Math.max(0, kept.size() - 60), kept.size()));
-            }
-            int total = 0, failed = 0, errors = 0, skipped = 0;
-            List<String> failures = new ArrayList<>();
-            Path reports = ws.resolve("target/surefire-reports");
-            if (Files.isDirectory(reports)) {
-                try (Stream<Path> s = Files.list(reports)) {
-                    for (Path f : s.filter(x -> x.getFileName().toString().startsWith("TEST-") && x.toString().endsWith(".xml")).toList()) {
-                        String xml = Files.readString(f);
-                        Matcher sm = SUITE.matcher(xml);
-                        if (sm.find()) {
-                            Matcher am = ATTR.matcher(sm.group(0));
-                            while (am.find()) {
-                                int v = Integer.parseInt(am.group(2));
-                                switch (am.group(1)) {
-                                    case "tests" -> total += v;
-                                    case "failures" -> failed += v;
-                                    case "errors" -> errors += v;
-                                    default -> skipped += v;
-                                }
-                            }
-                        }
-                        Matcher cm = CASE_FAIL.matcher(xml);
-                        while (cm.find()) failures.add(cm.group(2) + "#" + cm.group(1) + ": " + (cm.group(4) == null ? cm.group(3) : unescape(cm.group(4))));
-                    }
-                }
-            }
-            if (!finished) failures.add("build timed out after " + ctx.config().testTimeout());
-            if (p.isAlive() || (finished && p.exitValue() != 0 && failed + errors == 0)) {
-                failures.add("build failed (exit " + (finished ? p.exitValue() : "timeout") + ") - see output tail");
-            }
-            int passed = total - failed - errors - skipped;
-            boolean executed = finished && total > 0;
-            return StageOutput.of(new TestReport(executed, total, passed, failed, errors, skipped, failures, tail, duration),
-                    List.of(), "deterministic:maven-surefire");
-        }
-
-        /**
-         * @param s XML attribute text
-         * @return the text unescaped, whitespace-collapsed and capped at 400 characters
-         */
-        private static String unescape(String s) {
-            String u = s.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&#10;", " ").replace("&apos;", "'").replace("&amp;", "&");
-            u = u.replaceAll("\\s+", " ").trim();
-            return u.length() > 400 ? u.substring(0, 397) + "..." : u;
-        }
-
-        /**
-         * @param p file or directory to delete; missing paths are ignored
-         * @throws IOException if a file cannot be deleted
-         */
-        private static void deleteRecursively(Path p) throws IOException {
-            if (!Files.exists(p)) return;
-            try (Stream<Path> s = Files.walk(p)) {
-                for (Path x : s.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(x);
-            }
+            MavenRunner.Result r = MavenRunner.run(ctx.config().mavenCommand(), ws, List.of("test"), ctx.config().testTimeout());
+            int passed = r.total() - r.failed() - r.errors() - r.skipped();
+            boolean executed = r.finished() && r.total() > 0;
+            return StageOutput.of(new TestReport(executed, r.total(), passed, r.failed(), r.errors(), r.skipped(), r.failures(),
+                    r.tail(), r.durationMs()), List.of(), "deterministic:maven-surefire");
         }
     }
 

@@ -81,6 +81,9 @@ public final class StageContext {
     /** @return the workspace commit the run started from */
     public String baseCommit() { return run.baseCommit(); }
 
+    /** @return the run's model mode, e.g. {@code fixture} or {@code claude:claude-opus-5-5} */
+    public String mode() { return run.mode(); }
+
     /** Typed artifact of a completed upstream stage. */
     public <T> Optional<T> upstream(String upstreamStage, Class<T> type) {
         if (!graph.ancestors(stage).contains(upstreamStage)) {

@@ -52,7 +52,7 @@ export const STAGES: StageMeta[] = [
   },
   {
     name: 'implement', agent: 'Software Engineer', icon: '👩‍💻', kind: 'AI agent',
-    mission: 'Implements the plan task by task in dependency order. Each task sees the design, its acceptance criteria and the current contents of the files it owns, and returns complete files including tests.',
+    mission: 'Implements the plan task by task in dependency order. Each task sees the design, its acceptance criteria and the current contents of the files it owns, and returns complete files including tests. On live runs it then compiles the code and runs that task\'s tests, and fixes the task with the errors before moving on (up to 2 rounds).',
     reads: [{ from: 'plan', what: 'Plan (one task at a time)' }, { from: 'design', what: 'DesignDoc' }, { from: 'requirements', what: 'Acceptance criteria' }, { from: 'test / security_review', what: 'Failure feedback, when looping back' }],
     produces: 'ChangeSet', producesDetail: 'Complete file contents for every created or changed file, committed to the workspace git repo as a checkpoint',
     gate: ['Path sandbox: no absolute paths, no "..", no .git', 'Protected paths untouched (.github, .mvn, mvnw, policy, infra)', 'Change-size limit', 'Dependencies only from the approved allowlist'],

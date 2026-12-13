@@ -798,7 +798,7 @@ export class Pipeline implements OnInit, OnDestroy {
     const sp = this.speed();
     if (animate) this.graph()?.play(effectsFor(e), 1100 / sp);
     const base: Record<string, number> = {
-      STAGE_OUTPUT: 1900, STAGE_STARTED: 1100, TASK_COMPLETED: 700, FEEDBACK_LOOP: 2600, ROLLBACK: 1800, REPLANNED: 2600,
+      STAGE_OUTPUT: 1900, STAGE_STARTED: 1100, TASK_COMPLETED: 700, TASK_CHECK: 900, TASK_FIXED: 900, FEEDBACK_LOOP: 2600, ROLLBACK: 1800, REPLANNED: 2600,
       GATE_FAILED: 2200, APPROVAL_REQUESTED: 1600, RUN_CREATED: 1800, CLARIFICATION_REQUESTED: 2200, LLM_CALL_FAILED: 1200, LLM_FALLBACK_USED: 1400,
     };
     return (base[e.type] ?? 1000) / sp;

@@ -13,6 +13,10 @@ import java.util.*;
  * owns (including files written by earlier tasks), and returns complete file
  * contents. Changes are applied to the workspace immediately so later tasks build
  * on them; the engine commits or rolls back the whole stage.
+ *
+ * <p>Like a developer, the agent checks its own work after each task on live runs: it compiles the workspace and
+ * runs the tests the task wrote, and if that fails it fixes the task with the errors in hand before moving on.
+ * The QA Engineer's full {@code mvn test} afterwards remains the independent gate.
  */
 public final class ImplementationAgent implements Agent {
 
@@ -39,31 +43,157 @@ public final class ImplementationAgent implements Agent {
         List<String> summaries = new ArrayList<>();
         Set<String> providers = new LinkedHashSet<>();
 
+        boolean check = taskChecksEnabled(ctx);
         for (Task task : orderTasks(plan.tasks())) {
             ctx.checkpointSafeStop();
-            StringBuilder files = new StringBuilder();
-            for (String f : task.files() == null ? List.<String>of() : task.files()) {
-                if (ctx.workspace().exists(f)) files.append("### ").append(f).append("\n```\n").append(ctx.workspace().read(f)).append("\n```\n");
-                else files.append("### ").append(f).append(" (new file)\n");
-            }
             String user = LlmAgents.section("TASK", Json.pretty(task))
                     + LlmAgents.section("DESIGN", Json.pretty(design))
                     + LlmAgents.section("ACCEPTANCE CRITERIA (whole change)", String.join("\n", spec.acceptanceCriteria()))
-                    + LlmAgents.section("CURRENT FILES OWNED BY THIS TASK", files.toString())
+                    + LlmAgents.section("CURRENT FILES OWNED BY THIS TASK", fileContents(ctx, task.files()))
                     + LlmAgents.section("ALL WORKSPACE FILES", String.join("\n", ctx.workspace().listFiles()))
                     + LlmAgents.feedbackSection(ctx);
             LlmResult<ChangeSet> r = ctx.llm().generate(ctx.request(Prompts.IMPLEMENT, user, task.id(), 32000), ChangeSet.class);
-            ctx.workspace().apply(r.value(), null);
-            all.addAll(r.value().files());
-            if (r.value().decisions() != null) decisions.addAll(r.value().decisions());
-            summaries.add(task.id() + ": " + r.value().summary());
-            providers.add(r.provider().replaceAll("\\..*$", ""));
+            record(ctx, task, r, all, decisions, summaries, providers);
             ctx.event("TASK_COMPLETED", Map.of("task", task.id(), "files", r.value().files().stream().map(FileChange::path).toList(),
                     "provider", r.provider()));
+            if (check) checkAndFix(ctx, task, design, r.value(), all, decisions, summaries, providers);
         }
         ChangeSet merged = new ChangeSet(String.join("\n", summaries), dedupe(all), decisions);
         return StageOutput.of(merged, decisions, String.join(",", providers))
                 .withMetadata(Map.of("changedPaths", merged.files().stream().map(FileChange::path).toList()));
+    }
+
+    /** Fix rounds per task when its build/test check fails; after that the QA stage's feedback loop takes over. */
+    static final int MAX_FIX_ROUNDS = 2;
+
+    /**
+     * Per-task checks run on live model runs. Replay runs skip them (the curated outputs are already known to build)
+     * unless {@code SDLC_TASK_CHECKS=on}; {@code SDLC_TASK_CHECKS=off} disables them everywhere.
+     *
+     * @param ctx stage context
+     * @return true if each task's code is compiled and its tests run before the next task starts
+     */
+    static boolean taskChecksEnabled(StageContext ctx) {
+        String flag = System.getProperty("sdlc.taskChecks", System.getenv().getOrDefault("SDLC_TASK_CHECKS", "")).trim().toLowerCase(Locale.ROOT);
+        if (flag.equals("off") || flag.equals("false")) return false;
+        if (flag.equals("on") || flag.equals("true")) return true;
+        String mode = ctx.mode() == null ? "" : ctx.mode();
+        return !mode.startsWith("fixture");
+    }
+
+    /**
+     * The developer's own check after a task: compile everything and run the tests this task wrote. If the build or
+     * those tests fail, the same task is sent back to the model with the failures (up to {@link #MAX_FIX_ROUNDS}
+     * times). A task that still fails does not stop the stage: the QA Engineer's full test run is the gate.
+     */
+    private void checkAndFix(StageContext ctx, Task task, DesignDoc design, ChangeSet first, List<FileChange> all,
+                             List<Decision> decisions, List<String> summaries, Set<String> providers) {
+        if (!ctx.workspace().exists("pom.xml")) return;
+        Set<String> testClasses = new LinkedHashSet<>(testClasses(first));
+        for (int round = 0; ; round++) {
+            ctx.checkpointSafeStop();
+            MavenRunner.Result res;
+            List<String> args = testClasses.isEmpty()
+                    ? List.of("test-compile")
+                    : List.of("-Dtest=" + String.join(",", testClasses), "-Dsurefire.failIfNoSpecifiedTests=false", "test");
+            try {
+                res = MavenRunner.run(ctx.config().mavenCommand(), ctx.workspace().root(), args, ctx.config().testTimeout());
+            } catch (Exception e) {
+                ctx.event("TASK_CHECK", Map.of("task", task.id(), "round", round, "ok", false, "skipped", true,
+                        "summary", "build could not start: " + e.getMessage()));
+                return;
+            }
+            String what = testClasses.isEmpty() ? "compiled (no tests in this task)"
+                    : "compiled; " + (res.total() - res.failed() - res.errors() - res.skipped()) + " of " + res.total() + " task tests passed";
+            Map<String, Object> ev = new LinkedHashMap<>();
+            ev.put("task", task.id());
+            ev.put("round", round);
+            ev.put("ok", res.ok());
+            ev.put("tests", List.copyOf(testClasses));
+            ev.put("total", res.total());
+            ev.put("failed", res.failed() + res.errors());
+            ev.put("durationMs", res.durationMs());
+            ev.put("summary", res.ok() ? what : String.join("; ", res.failures().stream().limit(5).toList()));
+            ctx.event("TASK_CHECK", ev);
+            if (res.ok() || round >= MAX_FIX_ROUNDS) return;
+
+            String report = "Your code for this task was built and its tests were run, and that failed.\n"
+                    + "Failures:\n- " + String.join("\n- ", res.failures()) + "\n\nBuild output (tail):\n" + res.tail();
+            List<String> related = new ArrayList<>(task.files() == null ? List.of() : task.files());
+            related.addAll(referencedFiles(ctx, res));
+            String user = LlmAgents.section("TASK", Json.pretty(task))
+                    + LlmAgents.section("DESIGN", Json.pretty(design))
+                    + LlmAgents.section("CURRENT FILES (this task's files and files named in the errors)", fileContents(ctx, dedupePaths(related)))
+                    + LlmAgents.section("ALL WORKSPACE FILES", String.join("\n", ctx.workspace().listFiles()))
+                    + LlmAgents.section("FEEDBACK (your build/test check failed: fix the root cause)", report);
+            LlmResult<ChangeSet> fix;
+            try {
+                fix = ctx.llm().generate(ctx.request(Prompts.IMPLEMENT, user, task.id() + ".fix" + (round + 1), 32000), ChangeSet.class);
+            } catch (dev.agentic.sdlc.llm.LlmException e) {
+                // no model could produce a fix (or a replay has none recorded): leave it to the QA stage's feedback loop
+                ctx.event("TASK_CHECK", Map.of("task", task.id(), "round", round + 1, "ok", false, "skipped", true,
+                        "summary", "no fix produced (" + e.kind() + "); the QA stage will report it"));
+                return;
+            }
+            record(ctx, task, fix, all, decisions, summaries, providers);
+            testClasses.addAll(testClasses(fix.value()));
+            ctx.event("TASK_FIXED", Map.of("task", task.id(), "round", round + 1,
+                    "files", fix.value().files().stream().map(FileChange::path).toList(), "provider", fix.provider()));
+        }
+    }
+
+    /** Applies a model reply to the workspace and adds it to the stage's merged output. */
+    private static void record(StageContext ctx, Task task, LlmResult<ChangeSet> r, List<FileChange> all, List<Decision> decisions,
+                               List<String> summaries, Set<String> providers) {
+        ctx.workspace().apply(r.value(), null);
+        all.addAll(r.value().files());
+        if (r.value().decisions() != null) decisions.addAll(r.value().decisions());
+        summaries.add(task.id() + ": " + r.value().summary());
+        providers.add(r.provider().replaceAll("\\..*$", ""));
+    }
+
+    /** Current contents of the given workspace files, as Markdown sections. */
+    private static String fileContents(StageContext ctx, List<String> paths) {
+        StringBuilder files = new StringBuilder();
+        for (String f : paths == null ? List.<String>of() : paths) {
+            if (ctx.workspace().exists(f)) files.append("### ").append(f).append("\n```\n").append(ctx.workspace().read(f)).append("\n```\n");
+            else files.append("### ").append(f).append(" (new file)\n");
+        }
+        return files.toString();
+    }
+
+    /** Simple class names of the test classes a change set writes, for {@code -Dtest=}. */
+    static List<String> testClasses(ChangeSet cs) {
+        List<String> out = new ArrayList<>();
+        for (FileChange f : cs.files()) {
+            String p = f.path().replace('\\', '/');
+            if (p.contains("src/test/java/") && p.endsWith(".java") && !"DELETE".equalsIgnoreCase(f.action())) {
+                String name = p.substring(p.lastIndexOf('/') + 1, p.length() - ".java".length());
+                if (name.endsWith("Test") || name.endsWith("Tests") || name.startsWith("Test") || name.endsWith("IT")) out.add(name);
+            }
+        }
+        return out;
+    }
+
+    private static final java.util.regex.Pattern SRC_PATH = java.util.regex.Pattern.compile("(src/(?:main|test)/java/[\\w/$.-]+?\\.java)");
+
+    /** Workspace files named in compiler errors or failing test names, capped at six. */
+    private static List<String> referencedFiles(StageContext ctx, MavenRunner.Result res) {
+        Set<String> out = new LinkedHashSet<>();
+        java.util.regex.Matcher m = SRC_PATH.matcher(res.tail() + "\n" + String.join("\n", res.failures()));
+        while (m.find() && out.size() < 6) if (ctx.workspace().exists(m.group(1))) out.add(m.group(1));
+        for (String f : res.failures()) {
+            int hash = f.indexOf('#');
+            if (hash > 0 && out.size() < 6) {
+                String path = "src/test/java/" + f.substring(0, hash).replace('.', '/') + ".java";
+                if (ctx.workspace().exists(path)) out.add(path);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<String> dedupePaths(List<String> paths) {
+        return List.copyOf(new LinkedHashSet<>(paths));
     }
 
     /** Last write wins per path, preserving first-seen order. */
