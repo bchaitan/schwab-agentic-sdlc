@@ -79,7 +79,7 @@ export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GEMINI_API_KEY; never put a
 | `--mode` | Providers (fallback chain) |
 |---|---|
 | `fixture` | reference replay of curated outputs (deterministic, no key, used by `demo.sh`) |
-| `claude[:model]` | Claude Opus 5.5 → Claude Sonnet 5.5 (Anthropic Java SDK, structured outputs) |
+| `claude[:model]` | Claude Opus 5.5 → Claude Sonnet 5.5 → Claude Opus 4.8 (Anthropic Java SDK, structured outputs, server-side refusal fallback enabled) |
 | `openai[:model]` | GPT-6.3 Astra → GPT-6 Luna (Responses API over HTTPS, JSON mode + schema) |
 | `gemini[:model]` | Gemini 4 Argon → Gemini 3.8 Flash (Gemini API over HTTPS, JSON mode + schema) |
 | `hybrid` | Claude Opus 5.5 → reference replay |

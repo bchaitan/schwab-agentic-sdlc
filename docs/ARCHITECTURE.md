@@ -160,7 +160,7 @@ SUCCEEDED ─(upstream artifact hash changed)─► STALE ─► re-run (approva
 | Control | Mechanism |
 |---|---|
 | Bounded retries | `StageSpec.maxAttempts` (requirements/design/plan 2, implement 3, checkers 1); exponential backoff (250 ms → 4 s) on errors; each retry gets the error or gate report as feedback |
-| Fallback | `LlmGateway` provider chain per provider: Claude Opus 5.5 → Sonnet 5.5, GPT-6.3 Astra → GPT-6 Luna, Gemini 4 Argon → Gemini 3.8 Flash, or Opus → reference replay (`--mode hybrid`). Refusals, truncation and API errors fall through to the next provider; every fallback is an audit event |
+| Fallback | `LlmGateway` provider chain per provider: Claude Opus 5.5 → Sonnet 5.5 → Opus 4.8 (each Claude call also opts into Anthropic's server-side refusal fallback, `fallbacks: "default"`, which re-serves a declined request on a suitable model inside the same call), GPT-6.3 Astra → GPT-6 Luna, Gemini 4 Argon → Gemini 3.8 Flash, or Opus → reference replay (`--mode hybrid`). Refusals, truncation and API errors fall through to the next provider; every fallback is an audit event |
 | Rollback | mutating stages run between a checkpoint commit and either a new commit or `git reset --hard`; used on gate failure, error, feedback loop, safe-stop, rejection and re-planning |
 | Safe-stop | `sdlc stop`, Ctrl-C (shutdown hook), wall-clock budget or LLM-call budget → stages stop at the next safe point (between tasks), roll back, become `HALTED`; `sdlc resume` continues |
 | Escalation | an exhausted budget marks the stage `FAILED` and the run waits for a human; `sdlc retry <run> <stage>` grants a fresh budget with an operator note |

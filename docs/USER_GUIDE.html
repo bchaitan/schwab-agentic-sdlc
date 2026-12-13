@@ -158,7 +158,7 @@ graph</b>. Each stage has entry and exit gates, bounded retries and an audit rec
     approvals, git checkpoints, real Maven builds and tests, policy scans, audit) runs for real. Deterministic,
     free and fast (seconds per scenario).</div>
   <div class="card"><h4>Live mode <span class="pill warn">needs an API key</span></h4>
-    Agents call Claude (Opus 5.5, falling back to Sonnet 5.5). Results vary between runs; a run takes tens of
+    Agents call Claude (Opus 5.5, falling back to Sonnet 5.5, then Opus 4.8). Results vary between runs; a run takes tens of
     minutes and uses API credits. See <a href="#live">section 9</a>.</div>
 </div>
 
@@ -543,7 +543,7 @@ export GEMINI_API_KEY='…'      # Google Gemini (GOOGLE_API_KEY also works)</co
 <table>
   <tr><th><code>--mode</code></th><th>Agents use</th></tr>
   <tr><td><code>fixture</code></td><td>Reference replay only (no key, deterministic)</td></tr>
-  <tr><td><code>claude[:model]</code></td><td>Claude Opus 5.5, falling back to Claude Sonnet 5.5 if a call fails or is declined</td></tr>
+  <tr><td><code>claude[:model]</code></td><td>Claude Opus 5.5, falling back to Claude Sonnet 5.5 and then Claude Opus 4.8 if a call fails or is declined. Each call also turns on Anthropic's server-side refusal fallback, so a request the safety classifier declines is re-served by Anthropic on a suitable model in the same call</td></tr>
   <tr><td><code>openai[:model]</code></td><td>GPT-6.3 Astra, falling back to GPT-6 Luna</td></tr>
   <tr><td><code>gemini[:model]</code></td><td>Gemini 4 Argon, falling back to Gemini 3.8 Flash</td></tr>
   <tr><td><code>hybrid</code></td><td>Claude Opus 5.5, falling back to the reference replay</td></tr>

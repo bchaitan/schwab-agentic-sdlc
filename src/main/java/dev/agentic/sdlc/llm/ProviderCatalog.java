@@ -32,6 +32,9 @@ public final class ProviderCatalog {
     public record Info(String id, String label, String vendor, String defaultModel, String fallbackModel,
                        List<String> suggestedModels, List<String> envVars, String keyUrl) {}
 
+    /** Third model in the Claude chain, tried only after the primary and fallback models both decline or fail. */
+    public static final String CLAUDE_LAST_RESORT = "claude-opus-4-8";
+
     public static final List<Info> PROVIDERS = List.of(
             new Info("claude", "Anthropic Claude", "Anthropic", "claude-opus-5-5", "claude-sonnet-5-5",
                     List.of("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"),
@@ -112,6 +115,8 @@ public final class ProviderCatalog {
         String primary = i < 0 ? info.defaultModel() : mode.substring(i + 1);
         List<String> models = new ArrayList<>(List.of(primary));
         if (!info.fallbackModel().equals(primary)) models.add(info.fallbackModel());
+        // last resort for Claude: a previous-generation model, used only when both newer models decline the same request
+        if (p.equals("claude") && !models.contains(CLAUDE_LAST_RESORT)) models.add(CLAUDE_LAST_RESORT);
         return models.stream().map(m -> create(p, m)).toList();
     }
 

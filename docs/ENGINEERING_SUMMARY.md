@@ -57,7 +57,7 @@ Key ideas:
 | Wrong interpretation of a vague request | Ambiguities classified BLOCKING / NON_BLOCKING; blocking ones pause the run; assumptions are recorded and resurfaced at release | – |
 | Stale approvals after changes | Approvals are tied to artifact hashes and voided when the subgraph is re-planned or re-implemented | – |
 | Tampering with history | Hash-chained audit log with verification command | Ship events to an append-only external store (WORM/S3 object lock) |
-| Provider outage or refusal | Fallback chain (Opus 5.5 → Sonnet 5.5, or → replay), every fallback audited | Circuit breaker per provider |
+| Provider outage or refusal | Anthropic server-side refusal fallback on each call, then the client chain (Opus 5.5 → Sonnet 5.5 → Opus 4.8, or → replay), every fallback audited | Circuit breaker per provider |
 
 Main trade-offs:
 

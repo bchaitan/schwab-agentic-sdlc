@@ -59,6 +59,11 @@ public final class LlmGateway {
                 if (i > 0) {
                     store.event(req.runId(), "LLM_FALLBACK_USED", req.stage(),
                             Map.of("servedBy", r.provider(), "primaryError", String.valueOf(last == null ? "" : last.getMessage())));
+                } else if (r.model() != null && !r.provider().endsWith(":" + r.model())) {
+                    // the provider's own server-side fallback answered with a different model (e.g. after a refusal)
+                    store.event(req.runId(), "LLM_FALLBACK_USED", req.stage(),
+                            Map.of("servedBy", r.provider().replaceAll(":.*$", "") + ":" + r.model(),
+                                    "primaryError", r.provider() + " declined; re-served by the provider's server-side fallback"));
                 }
                 return r;
             } catch (LlmException e) {

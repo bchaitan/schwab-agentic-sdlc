@@ -6,20 +6,31 @@ import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.errors.AnthropicIoException;
 import com.anthropic.errors.RateLimitException;
 import com.anthropic.errors.InternalServerException;
-import com.anthropic.models.messages.MessageCreateParams;
-import com.anthropic.models.messages.StopReason;
-import com.anthropic.models.messages.StructuredMessage;
-import com.anthropic.models.messages.StructuredMessageCreateParams;
+import com.anthropic.models.beta.AnthropicBeta;
+import com.anthropic.models.beta.messages.BetaStopReason;
+import com.anthropic.models.beta.messages.MessageCreateParams;
+import com.anthropic.models.beta.messages.StructuredMessage;
+import com.anthropic.models.beta.messages.StructuredMessageCreateParams;
 
 import java.time.Duration;
+import java.util.Set;
 
 /**
  * Claude via the official Anthropic Java SDK, using structured outputs so every
  * response is schema-valid for the requested artifact record. The SDK already
  * retries transient failures (429/5xx/connection) with backoff; this class maps
  * what is left into the orchestrator's failure taxonomy.
+ *
+ * <p>On models with safety classifiers that can decline a request ({@code stop_reason: refusal}), the call opts into
+ * Anthropic's server-side refusal fallback ({@code fallbacks: "default"}, beta {@code server-side-fallback-2026-07-01}):
+ * a declined request is re-served by Anthropic on a model chosen for the refusal category, inside the same call.
+ * This is the remedy the refusal message itself recommends to API integrators.
  */
 public final class ClaudeProvider implements LlmProvider {
+
+    /** Models that accept the server-side {@code fallbacks} parameter. */
+    static final Set<String> SERVER_FALLBACK_MODELS = Set.of(
+            "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1");
 
     private final AnthropicClient client;
     private final String model;
@@ -64,24 +75,26 @@ public final class ClaudeProvider implements LlmProvider {
     @Override
     public <T> LlmResult<T> generate(LlmRequest req, Class<T> type) {
         long start = System.currentTimeMillis();
-        StructuredMessageCreateParams<T> params = MessageCreateParams.builder()
+        MessageCreateParams.Builder b = MessageCreateParams.builder()
                 .model(model)
                 .maxTokens(req.maxTokens())
                 .system(req.system())
-                .addUserMessage(req.user())
-                .outputConfig(type)
-                .build();
+                .addUserMessage(req.user());
+        if (SERVER_FALLBACK_MODELS.contains(model)) {
+            b.fallbacksDefault().addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01);
+        }
+        StructuredMessageCreateParams<T> params = b.outputConfig(type).build();
         try {
-            StructuredMessage<T> response = client.messages().create(params);
-            StopReason stop = response.stopReason().orElse(null);
-            if (StopReason.REFUSAL.equals(stop)) {
+            StructuredMessage<T> response = client.beta().messages().create(params);
+            BetaStopReason stop = response.stopReason().orElse(null);
+            if (BetaStopReason.REFUSAL.equals(stop)) {
                 String detail = response.stopDetails()
                         .map(d -> " (category=" + d.category().map(Object::toString).orElse("unknown")
                                 + d.explanation().map(x -> ", " + x).orElse("") + ")")
                         .orElse("");
                 throw new LlmException(LlmException.Kind.REFUSAL, "model declined the request" + detail);
             }
-            if (StopReason.MAX_TOKENS.equals(stop)) {
+            if (BetaStopReason.MAX_TOKENS.equals(stop)) {
                 throw new LlmException(LlmException.Kind.INVALID_OUTPUT, "output truncated at max_tokens=" + req.maxTokens());
             }
             T value = response.content().stream()
@@ -89,7 +102,9 @@ public final class ClaudeProvider implements LlmProvider {
                     .map(t -> t.text())
                     .findFirst()
                     .orElseThrow(() -> new LlmException(LlmException.Kind.INVALID_OUTPUT, "no structured text block in response"));
-            return new LlmResult<>(value, name(), model, response.usage().inputTokens(), response.usage().outputTokens(),
+            // with a server-side fallback the reply may come from another model; record the one that answered
+            String servedBy = response.model().asString();
+            return new LlmResult<>(value, name(), servedBy, response.usage().inputTokens(), response.usage().outputTokens(),
                     System.currentTimeMillis() - start);
         } catch (RateLimitException | InternalServerException | AnthropicIoException e) {
             throw new LlmException(LlmException.Kind.TRANSIENT, e.getClass().getSimpleName() + ": " + e.getMessage(), e);
