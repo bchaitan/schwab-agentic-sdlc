@@ -1,11 +1,13 @@
 import { Component, computed, input, signal } from '@angular/core';
+import { artifactToMarkdown } from './artifact-markdown';
+import { markdownToHtml } from './markdown';
 
 interface Section { title: string; rows: string[]; }
 
 const arr = (v: any): any[] => (Array.isArray(v) ? v : []);
 const cut = (s: any, n = 220) => { const t = String(s ?? ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
-/** Human-readable summary of an artifact passed between agents, with the raw JSON one click away. */
+/** Short summary of an artifact passed between agents (the Summary view; the Document view shows the full Markdown). */
 export function summarize(stage: string, a: any): Section[] {
   if (!a) return [];
   const decisions = (): Section => ({ title: 'Decisions (with rationale)', rows: arr(a.decisions).map((d: any) => `${d.id}${d.assumption ? ' [assumption]' : ''}: ${cut(d.statement, 140)} — why: ${cut(d.rationale, 140)}`) });
@@ -76,10 +78,17 @@ export function summarize(stage: string, a: any): Section[] {
       <div class="head">
         <span class="type">{{ typeName() }}</span>
         @if (hash()) { <code title="Content hash: any change produces a new hash">#{{ hash()!.slice(0, 12) }}</code> }
-        <button class="link" (click)="raw.set(!raw())">{{ raw() ? 'Show summary' : 'Show raw JSON' }}</button>
+        <span class="views">
+          <button class="link" [class.on]="view() === 'doc'" (click)="view.set('doc')" title="The artifact as a readable Markdown document">Document</button>
+          <button class="link" [class.on]="view() === 'summary'" (click)="view.set('summary')">Summary</button>
+          <button class="link" [class.on]="view() === 'json'" (click)="view.set('json')" title="What the next agent receives">JSON</button>
+          <a class="link" [href]="mdHref()" [attr.download]="stage() + '.md'" title="Download this artifact as Markdown">⬇ .md</a>
+        </span>
       </div>
-      @if (raw()) {
+      @if (view() === 'json') {
         <pre class="raw">{{ pretty() }}</pre>
+      } @else if (view() === 'doc') {
+        <div class="doc" [innerHTML]="docHtml()"></div>
       } @else {
         @for (s of sections(); track s.title) {
           @if (s.rows.length && s.rows.join('').trim()) {
@@ -97,7 +106,14 @@ export function summarize(stage: string, a: any): Section[] {
     .head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
     .type { font-weight: 700; color: var(--accent); }
     code { font-size: 12px; color: var(--muted); }
-    .link { margin-left: auto; background: none; border: 0; color: var(--accent); cursor: pointer; font-size: 13px; padding: 0; }
+    .views { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+    .link { background: none; border: 0; color: var(--accent); cursor: pointer; font-size: 13px; padding: 0; text-decoration: none; }
+    .link.on { font-weight: 700; text-decoration: underline; }
+    .doc { max-height: 520px; overflow: auto; font-size: 14px; line-height: 1.5; padding-right: 4px; }
+    .doc :is(h2, h3, h4, h5, h6) { margin: 14px 0 6px; } .doc h2 { font-size: 18px; } .doc h3 { font-size: 15px; } .doc :is(h4, h5, h6) { font-size: 14px; }
+    .doc pre { background: var(--code-bg); color: var(--code-fg); padding: 10px; border-radius: 8px; font-size: 12px; overflow: auto; max-height: 360px; }
+    .doc table { border-collapse: collapse; font-size: 13px; margin: 6px 0; } .doc :is(th, td) { border: 1px solid var(--line, #ddd); padding: 4px 8px; text-align: left; vertical-align: top; }
+    .doc ul { padding-left: 18px; }
     h5 { margin: 12px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
     ul { margin: 0; padding-left: 18px; } li { margin: 3px 0; font-size: 14px; line-height: 1.45; }
     .more { color: var(--muted); list-style: none; margin-left: -18px; }
@@ -111,7 +127,11 @@ export class ArtifactView {
   readonly hash = input<string | null>(null);
   readonly typeName = input('');
   readonly maxRows = input(12);
-  readonly raw = signal(false);
+  /** Which view is shown: the Markdown document (default), the short summary or the raw JSON. */
+  readonly view = signal<'doc' | 'summary' | 'json'>('doc');
+  readonly markdown = computed(() => (this.artifact() ? artifactToMarkdown(this.stage(), this.artifact(), this.hash()) : ''));
+  readonly docHtml = computed(() => markdownToHtml(this.markdown()));
+  readonly mdHref = computed(() => 'data:text/markdown;charset=utf-8,' + encodeURIComponent(this.markdown()));
   readonly sections = computed(() => summarize(this.stage(), this.artifact()));
   readonly pretty = computed(() => {
     const a = this.artifact();

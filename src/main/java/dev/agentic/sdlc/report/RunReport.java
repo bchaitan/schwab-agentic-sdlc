@@ -17,7 +17,7 @@ import java.util.*;
 
 /**
  * The reviewable outcome: one Markdown report per run that a human can sign off
- * on, plus every artifact exported as JSON.
+ * on, plus every artifact exported as Markdown and JSON.
  */
 public final class RunReport {
 
@@ -25,7 +25,7 @@ public final class RunReport {
 
     /**
      * Writes {@code REPORT.md} (summary, graph, stages, metrics, decisions, approvals, model calls, audit status)
-     * and the latest artifact of each stage to {@code artifacts/<stage>.json}.
+     * and the latest artifact of each stage to {@code artifacts/<stage>.md} (readable) and {@code artifacts/<stage>.json}.
      *
      * @param store  run store
      * @param graph  pipeline graph
@@ -195,6 +195,8 @@ public final class RunReport {
             store.artifact(runId, h, Object.class).ifPresent(o -> {
                 try {
                     Files.writeString(runDir.resolve("artifacts").resolve(s + ".json"), Json.pretty(o));
+                    Files.writeString(runDir.resolve("artifacts").resolve(s + ".md"),
+                            ArtifactMarkdown.render(s, Json.mapper().valueToTree(o), h));
                 } catch (IOException e) {
                     throw new java.io.UncheckedIOException(e);
                 }

@@ -12,6 +12,7 @@ import dev.agentic.sdlc.llm.LlmException;
 import dev.agentic.sdlc.llm.ProviderCatalog;
 import dev.agentic.sdlc.llm.ProviderKeys;
 import dev.agentic.sdlc.llm.LlmGateway;
+import dev.agentic.sdlc.report.ArtifactMarkdown;
 import dev.agentic.sdlc.report.Metrics;
 import dev.agentic.sdlc.report.RunReport;
 import dev.agentic.sdlc.workspace.Workspace;
@@ -126,6 +127,7 @@ public final class ApiServer {
             get("/api/runs/([^/]+)/artifacts", (m, b, q) -> store.artifactHistory(m.group(1))),
             get("/api/runs/([^/]+)/artifacts/([0-9a-f]+)", (m, b, q) -> rawJson(store.artifactJson(m.group(1), m.group(2))
                     .orElseThrow(() -> new NoSuchElementException("no artifact " + m.group(2))))),
+            get("/api/runs/([^/]+)/artifacts/([0-9a-f]+)/markdown", (m, b, q) -> artifactMarkdown(m.group(1), m.group(2))),
             get("/api/runs/([^/]+)/decisions", (m, b, q) -> decisions(m.group(1))),
             get("/api/runs/([^/]+)/metrics", (m, b, q) -> Metrics.compute(store, m.group(1))),
             get("/api/runs/([^/]+)/llm", (m, b, q) -> store.llmCalls(m.group(1))),
@@ -460,6 +462,21 @@ public final class ApiServer {
     }
 
     /**
+     * Renders one stored artifact as a Markdown document for reviewers.
+     *
+     * @param runId run id
+     * @param hash  artifact content hash
+     * @return {@code {stage, markdown}}
+     * @throws NoSuchElementException if the artifact is not part of the run
+     */
+    private Map<String, String> artifactMarkdown(String runId, String hash) {
+        String json = store.artifactJson(runId, hash).orElseThrow(() -> new NoSuchElementException("no artifact " + hash));
+        String stage = store.artifactHistory(runId).stream().filter(a -> a.hash().equals(hash)).map(RunStore.ArtifactRow::stage)
+                .findFirst().orElse("artifact");
+        return Map.of("stage", stage, "markdown", ArtifactMarkdown.render(stage, Json.readTree(json), hash));
+    }
+
+    /**
      * @param runId run id
      * @return the freshly written REPORT.md as Markdown
      * @throws IOException on a write error
@@ -490,8 +507,8 @@ public final class ApiServer {
      * metrics, the run's audit log and the workspace git history.
      *
      * <p>Works at any point in a run. When {@code reviewStage} is given (from an approval checkpoint), the artifact
-     * waiting for approval is also placed at the top as {@code UNDER-REVIEW-<stage>.json} together with the reasons
-     * approval is needed, and the file is named {@code <run-id>-<stage>-review.zip}.
+     * waiting for approval is also placed at the top as {@code UNDER-REVIEW-<stage>.md}, a Markdown document with the
+     * reasons approval is needed followed by the artifact, and the file is named {@code <run-id>-<stage>-review.zip}.
      *
      * @param runId       run id
      * @param reviewStage stage being reviewed, or {@code null}
@@ -514,42 +531,54 @@ public final class ApiServer {
                     Scenario: %s · mode: %s · status: %s
 
                     REPORT.md              engineering report (stages, decisions, approvals, metrics, model calls)
+                    UNDER-REVIEW-<stage>.md  (review downloads only) why approval is needed + the artifact under review
                     code/                  the generated source code (workspace at its latest commit)
-                    artifacts/<stage>.json latest output of each agent
-                    artifacts/history/     every artifact version, named <stage>-<hash>.json
+                    artifacts/<stage>.md   latest output of each agent, as a readable document
+                    artifacts/json/        the same artifacts as machine-readable JSON
+                    artifacts/history/     every artifact version, named <stage>-<hash>.md (JSON under history/json/)
                     decisions.json         every recorded decision with its rationale
                     approvals.json         who approved or rejected what, and when
                     llm-calls.json         every model call: provider, model, tokens, latency, outcome
                     metrics.json           reliability metrics
                     audit-log.json         this run's hash-chained audit events
                     git-log.txt            commit history of the workspace (one commit per checkpoint)
-                    requirement.txt        the final requirement, with clarification answers
+                    requirement.md         the final requirement, with clarification answers
                     """.formatted(runId, run.scenario(), run.mode(), run.status()));
             zipEntry(zip, root + "REPORT.md", Files.readString(reportFile));
             if (reviewStage != null) {
                 RunStore.StageRow row = store.stage(runId, reviewStage);
-                if (row.artifactHash() != null) store.artifactJson(runId, row.artifactHash()).ifPresent(j ->
-                        zipEntry(zip, root + "UNDER-REVIEW-" + reviewStage + ".json", Json.pretty(Json.readTree(j))));
                 List<RunStore.ApprovalRow> pending = store.approvals(runId).stream()
                         .filter(a -> a.stage().equals(reviewStage) && a.status().equals("PENDING")).toList();
-                StringBuilder why = new StringBuilder("Stage under review: " + reviewStage + " (status " + row.status()
-                        + ", risk " + row.risk() + ")\n\nWhy approval is needed:\n");
+                StringBuilder why = new StringBuilder("# Under review: ").append(reviewStage).append("\n\n")
+                        .append("| Status | Risk |\n|---|---|\n| ").append(row.status()).append(" | ").append(row.risk()).append(" |\n\n")
+                        .append("## Why approval is needed\n\n");
                 pending.forEach(a -> Json.readTree(a.reasons()).forEach(r -> why.append("- ").append(r.asText()).append('\n')));
-                why.append("\nThe artifact under review is UNDER-REVIEW-").append(reviewStage).append(".json; everything produced")
-                        .append(" so far (code, earlier artifacts, decisions, audit log) is in the rest of this archive.\n");
-                zipEntry(zip, root + "UNDER-REVIEW.txt", why.toString());
+                why.append("\nEverything produced so far (code, earlier artifacts, decisions, audit log) is in the rest of this archive.\n\n---\n\n");
+                if (row.artifactHash() != null) store.artifactJson(runId, row.artifactHash()).ifPresent(j ->
+                        why.append(ArtifactMarkdown.render(reviewStage, Json.readTree(j), row.artifactHash()).replaceAll("(?m)^#", "##")));
+                zipEntry(zip, root + "UNDER-REVIEW-" + reviewStage + ".md", why.toString());
             }
-            StringBuilder req = new StringBuilder(run.requirement()).append("\n");
-            run.clarifications().forEach((k, v) -> req.append("\n").append(k).append(": ").append(v));
-            zipEntry(zip, root + "requirement.txt", req.toString());
+            StringBuilder req = new StringBuilder("# Requirement\n\n").append(run.requirement().strip()).append("\n");
+            if (!run.clarifications().isEmpty()) {
+                req.append("\n## Clarifications\n\n");
+                run.clarifications().forEach((k, v) -> req.append("- **").append(k).append(":** ").append(v).append('\n'));
+            }
+            zipEntry(zip, root + "requirement.md", req.toString());
             for (Map.Entry<String, RunStore.StageRow> e : store.stages(runId).entrySet()) {
                 String hash = e.getValue().artifactHash();
-                if (hash != null) store.artifactJson(runId, hash).ifPresent(j ->
-                        zipEntry(zip, root + "artifacts/" + e.getKey() + ".json", Json.pretty(Json.readTree(j))));
+                if (hash != null) store.artifactJson(runId, hash).ifPresent(j -> {
+                    JsonNode tree = Json.readTree(j);
+                    zipEntry(zip, root + "artifacts/" + e.getKey() + ".md", ArtifactMarkdown.render(e.getKey(), tree, hash));
+                    zipEntry(zip, root + "artifacts/json/" + e.getKey() + ".json", Json.pretty(tree));
+                });
             }
             for (RunStore.ArtifactRow a : store.artifactHistory(runId)) {
-                store.artifactJson(runId, a.hash()).ifPresent(j -> zipEntry(zip,
-                        root + "artifacts/history/" + a.stage() + "-" + a.hash().substring(0, 12) + ".json", Json.pretty(Json.readTree(j))));
+                store.artifactJson(runId, a.hash()).ifPresent(j -> {
+                    JsonNode tree = Json.readTree(j);
+                    String name = a.stage() + "-" + a.hash().substring(0, 12);
+                    zipEntry(zip, root + "artifacts/history/" + name + ".md", ArtifactMarkdown.render(a.stage(), tree, a.hash()));
+                    zipEntry(zip, root + "artifacts/history/json/" + name + ".json", Json.pretty(tree));
+                });
             }
             zipEntry(zip, root + "decisions.json", Json.pretty(decisions(runId)));
             zipEntry(zip, root + "approvals.json", Json.pretty(store.approvals(runId)));

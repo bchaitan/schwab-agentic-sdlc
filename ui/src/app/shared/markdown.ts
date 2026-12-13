@@ -10,16 +10,17 @@ export function markdownToHtml(md: string): string {
   let i = 0;
   while (i < lines.length) {
     const l = lines[i];
-    if (l.startsWith('```')) {
+    if (l.startsWith('```') || l.startsWith('~~~~')) {
+      const fence = l.startsWith('```') ? '```' : '~~~~';
       const buf: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].startsWith('```')) buf.push(esc(lines[i++]));
+      while (i < lines.length && !lines[i].startsWith(fence)) buf.push(esc(lines[i++]));
       i++;
       out.push(`<pre>${buf.join('\n')}</pre>`);
       continue;
     }
-    const h = /^(#{1,4})\s+(.*)$/.exec(l);
-    if (h) { out.push(`<h${h[1].length + 1}>${inline(h[2])}</h${h[1].length + 1}>`); i++; continue; }
+    const h = /^(#{1,6})\s+(.*)$/.exec(l);
+    if (h) { const n = Math.min(6, h[1].length + 1); out.push(`<h${n}>${inline(h[2])}</h${n}>`); i++; continue; }
     if (l.trim().startsWith('|')) {
       const rows: string[][] = [];
       while (i < lines.length && lines[i].trim().startsWith('|')) {
@@ -43,7 +44,7 @@ export function markdownToHtml(md: string): string {
     }
     if (l.trim() === '') { i++; continue; }
     const para: string[] = [];
-    while (i < lines.length && lines[i].trim() !== '' && !/^(#|\||```|\s*([-*]|\d+\.)\s)/.test(lines[i])) para.push(inline(lines[i++]));
+    while (i < lines.length && lines[i].trim() !== '' && !/^(#|\||```|~~~~|\s*([-*]|\d+\.)\s)/.test(lines[i])) para.push(inline(lines[i++]));
     if (para.length) out.push(`<p>${para.join(' ')}</p>`);
     else i++;
   }
