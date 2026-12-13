@@ -682,10 +682,10 @@ impact_analysis, design, plan, implement, test, security_review, docs, release_r
   <tr><td><code>ANTHROPIC_API_KEY</code> / <code>OPENAI_API_KEY</code> / <code>GEMINI_API_KEY</code></td><td>unset (replay mode)</td><td>Environment variable, or enter the key in the console</td></tr>
   <tr><td><code>OPENAI_BASE_URL</code> / <code>GEMINI_BASE_URL</code></td><td>public endpoints</td><td>Environment variable (for a proxy or gateway)</td></tr>
   <tr><td><code>SDLC_HOME</code></td><td>project folder</td><td>Environment variable</td></tr>
-  <tr><td>Max changed lines per implementation (blocking)</td><td>4000</td><td rowspan="6"><code>engine/OrchestratorConfig.java</code><br>(rebuild after changing)</td></tr>
-  <tr><td>Changed lines that make a change HIGH risk</td><td>400</td></tr>
-  <tr><td>Model calls per run</td><td>200</td></tr>
-  <tr><td>Run wall-clock budget</td><td>60 min</td></tr>
+  <tr><td>Max changed lines per implementation (blocking)</td><td>12000</td><td><code>SDLC_MAX_CHANGED_LINES</code> environment variable</td></tr>
+  <tr><td>Model calls per run</td><td>300</td><td><code>SDLC_MAX_LLM_CALLS</code> environment variable</td></tr>
+  <tr><td>Run wall-clock budget</td><td>180 min</td><td><code>SDLC_RUN_BUDGET_MINUTES</code> environment variable</td></tr>
+  <tr><td>Changed lines that make a change HIGH risk</td><td>400</td><td rowspan="3"><code>engine/OrchestratorConfig.java</code><br>(rebuild after changing)</td></tr>
   <tr><td>Test stage timeout</td><td>15 min</td></tr>
   <tr><td>Parallel stages</td><td>4</td></tr>
   <tr><td>Dependency allowlist, protected paths, security rules</td><td>see file</td><td><code>policy/PolicyEngine.java</code></td></tr>
