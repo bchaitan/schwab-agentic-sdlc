@@ -236,6 +236,50 @@ public final class ImplementationAgent implements Agent {
             String rel = m.group(1).replace('.', '/') + ".java";
             for (String root : List.of("src/main/java/", "src/test/java/")) if (ctx.workspace().exists(root + rel)) out.add(root + rel);
         }
+        // an error such as "incompatible types" names only the calling file; the cause is often the signature of a
+        // class it calls (written by an earlier task), so also show the project classes each failing file uses
+        m = COMPILE_ERROR_FILE.matcher(String.join("\n", res.failures()));
+        Set<String> broken = new LinkedHashSet<>();
+        while (m.find()) broken.add(m.group(1));
+        for (String f : broken) {
+            if (!ctx.workspace().exists(f)) continue;
+            for (String dep : dependencies(f, ctx.workspace().read(f), ctx.workspace()::exists)) {
+                if (out.size() >= 16) break;
+                out.add(dep);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static final java.util.regex.Pattern COMPILE_ERROR_FILE = java.util.regex.Pattern.compile("compile error (src/[\\w/$.-]+?\\.java):");
+    private static final java.util.regex.Pattern IMPORT = java.util.regex.Pattern.compile("(?m)^import\\s+([\\w.]+)\\s*;");
+    private static final java.util.regex.Pattern TYPE_NAME = java.util.regex.Pattern.compile("\\b([A-Z][A-Za-z0-9]+)\\b");
+
+    /**
+     * Project classes a Java source file uses: its imports that resolve to workspace files, and same-package classes
+     * it mentions by simple name.
+     *
+     * @param path   the file's workspace path, e.g. {@code src/main/java/a/b/C.java}
+     * @param source its content
+     * @param exists whether a workspace path exists
+     * @return workspace paths of the classes it uses, in order of first mention, without the file itself
+     */
+    static List<String> dependencies(String path, String source, java.util.function.Predicate<String> exists) {
+        Set<String> out = new LinkedHashSet<>();
+        java.util.regex.Matcher m = IMPORT.matcher(source);
+        while (m.find()) {
+            String rel = m.group(1).replace('.', '/') + ".java";
+            for (String root : List.of("src/main/java/", "src/test/java/")) if (exists.test(root + rel)) out.add(root + rel);
+        }
+        int slash = path.lastIndexOf('/');
+        String dir = slash < 0 ? "" : path.substring(0, slash + 1);
+        String body = source.replaceAll("(?m)^\\s*(import|package)\\s.*$", "");
+        m = TYPE_NAME.matcher(body);
+        while (m.find()) {
+            String sibling = dir + m.group(1) + ".java";
+            if (!sibling.equals(path) && exists.test(sibling)) out.add(sibling);
+        }
+        out.remove(path);
         return List.copyOf(out);
     }
 

@@ -56,4 +56,29 @@ class ImplementationAgentTest {
         // nothing traceable: empty, so the caller redoes every task
         assertThat(ImplementationAgent.affectedTasks(tasks, prev, "change of 7643 lines exceeds the limit")).isEmpty();
     }
+
+    @Test
+    void showsTheProjectClassesAFailingFileCalls() {
+        String src = """
+                package com.example.service;
+
+                import com.example.repository.ClickRepository;
+                import java.time.Instant;
+                import org.springframework.stereotype.Service;
+
+                @Service
+                class ClickService {
+                    private final ClickRepository clickRepository;
+                    private final LinkLookup lookup;
+                    void record(Instant at) { clickRepository.insertClick(lookup.id(), at); }
+                }
+                """;
+        java.util.Set<String> ws = java.util.Set.of(
+                "src/main/java/com/example/repository/ClickRepository.java",
+                "src/main/java/com/example/service/LinkLookup.java",
+                "src/main/java/com/example/service/ClickService.java");
+        assertThat(ImplementationAgent.dependencies("src/main/java/com/example/service/ClickService.java", src, ws::contains))
+                .containsExactly("src/main/java/com/example/repository/ClickRepository.java",
+                        "src/main/java/com/example/service/LinkLookup.java");
+    }
 }
