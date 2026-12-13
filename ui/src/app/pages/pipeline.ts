@@ -147,6 +147,9 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
               <span class="grow"></span>
               <button (click)="stopLive()" [disabled]="!liveDetail()?.busy">⏹ Safe-stop</button>
               <a class="btn" [routerLink]="['/results']" [queryParams]="{ run: liveRunId() }">Results</a>
+              @if (liveDetail()?.run?.status === 'COMPLETED') {
+                <a class="btn primary" [href]="api.downloadUrl(liveRunId()!)" download title="Code, report, every artifact version, decisions, approvals, model calls and audit log">⬇ Download ZIP</a>
+              }
               <button (click)="newLive()">New run</button>
             </div>
           }

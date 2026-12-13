@@ -28,6 +28,12 @@ type Tab = 'metrics' | 'lineage' | 'approvals' | 'audit' | 'code' | 'report';
             }
           </select>
         </label>
+        @if (liveId(); as id) {
+          <a class="btn primary" [href]="api.downloadUrl(id)" download title="Code, report, every artifact version, decisions, approvals, model calls and audit log">⬇ Download ZIP</a>
+          <span class="muted small">Everything this run produced, including the generated code.</span>
+        } @else {
+          <span class="muted small">ZIP download is available for runs on this machine (start one under Live pipeline).</span>
+        }
       </div>
 
       @if (run(); as r) {
@@ -113,6 +119,7 @@ type Tab = 'metrics' | 'lineage' | 'approvals' | 'audit' | 'code' | 'report';
     </section>
   `,
   styles: [`
+    .picker { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
     .picker select { min-width: 380px; }
     .picker label { display: inline-flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
     .reqcard { margin-top: 14px; border-left: 5px solid var(--accent); }
@@ -181,6 +188,11 @@ export class Results implements OnInit {
     this.run.set(null);
     const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
     this.run.set(kind === 'rec' ? await this.api.recorded(id) : await this.api.snapshot(id));
+  }
+
+  liveId() {
+    const k = this.key();
+    return k.startsWith('live:') ? k.slice(5) : null;
   }
 
   async verify() { this.audit.set(await this.api.verifyAudit()); }

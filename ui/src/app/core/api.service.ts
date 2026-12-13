@@ -62,6 +62,8 @@ export class ApiService {
   metrics(id: string) { return this.get<RunMetrics>(`/api/runs/${id}/metrics`); }
   report(id: string) { return this.get<{ markdown: string }>(`/api/runs/${id}/report`); }
   commits(id: string) { return this.get<{ log: string }>(`/api/runs/${id}/commits`); }
+  /** URL of the run's ZIP download (code, report, artifacts, audit log). */
+  downloadUrl(id: string) { return `${this.base}/api/runs/${encodeURIComponent(id)}/download`; }
   verifyAudit() { return this.get<{ intact: boolean; events?: number; error?: string }>('/api/audit/verify'); }
 
   providers() { return this.get<ProviderInfo[]>('/api/providers'); }

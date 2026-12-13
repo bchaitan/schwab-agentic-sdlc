@@ -60,6 +60,7 @@ class ApiServerTest {
     @Test
     void errorsAreJsonWithProperStatus() throws Exception {
         assertThat(get("/api/runs/nope").statusCode()).isEqualTo(404);
+        assertThat(get("/api/runs/nope/download").statusCode()).isEqualTo(404);
         assertThat(get("/api/does-not-exist").statusCode()).isEqualTo(404);
         HttpResponse<String> bad = post("/api/runs", "{\"scenario\":\"../etc\"}");
         assertThat(bad.statusCode()).isEqualTo(400);

@@ -14,6 +14,7 @@ import dev.agentic.sdlc.llm.ProviderKeys;
 import dev.agentic.sdlc.llm.LlmGateway;
 import dev.agentic.sdlc.report.Metrics;
 import dev.agentic.sdlc.report.RunReport;
+import dev.agentic.sdlc.workspace.Workspace;
 import dev.agentic.sdlc.store.RunStore;
 import dev.agentic.sdlc.util.Json;
 
@@ -130,6 +131,7 @@ public final class ApiServer {
             get("/api/runs/([^/]+)/llm", (m, b, q) -> store.llmCalls(m.group(1))),
             get("/api/runs/([^/]+)/report", (m, b, q) -> report(m.group(1))),
             get("/api/runs/([^/]+)/commits", (m, b, q) -> commits(m.group(1))),
+            get("/api/runs/([^/]+)/download", (m, b, q) -> download(m.group(1))),
             get("/api/audit/verify", (m, b, q) -> verifyAudit()),
             post("/api/runs/([^/]+)/approve", (m, b, q) -> decide(m.group(1), b, true)),
             post("/api/runs/([^/]+)/reject", (m, b, q) -> decide(m.group(1), b, false)),
@@ -182,6 +184,10 @@ public final class ApiServer {
                 }
                 Object result = r.handler().handle(m, body, query(ex));
                 if (result instanceof RawJson raw) send(ex, 200, raw.json(), "application/json");
+                else if (result instanceof Download d) {
+                    ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + d.filename() + "\"");
+                    send(ex, 200, d.bytes(), d.contentType());
+                }
                 else send(ex, 200, Json.write(result), "application/json");
                 return;
             }
@@ -197,6 +203,9 @@ public final class ApiServer {
 
     /** A pre-serialized JSON response, sent as is. */
     private record RawJson(String json) {}
+
+    /** A file download: sent with Content-Disposition so the browser saves it. */
+    private record Download(byte[] bytes, String contentType, String filename) {}
 
     /**
      * @param s JSON text
@@ -473,6 +482,84 @@ public final class ApiServer {
         String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         p.waitFor(30, TimeUnit.SECONDS);
         return Map.of("log", out);
+    }
+
+    /**
+     * Packages everything a run produced into one ZIP: the generated source code, the engineering report,
+     * the latest artifact of each stage and every earlier version, decisions, approvals, model calls,
+     * metrics, the run's audit log and the workspace git history.
+     *
+     * @param runId run id
+     * @return the ZIP as a download named {@code <run-id>.zip}
+     * @throws Exception if the report cannot be written or git cannot run
+     */
+    private Download download(String runId) throws Exception {
+        RunStore.RunRow run = store.requireRun(runId);
+        Path runDir = home.resolve("runs").resolve(runId);
+        Path reportFile = RunReport.write(store, graph, runId, runDir);
+        Workspace ws = new Workspace(Path.of(run.workspace()));
+        String root = runId + "/";
+        java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(buf)) {
+            zipEntry(zip, root + "README.txt", """
+                    Agentic SDLC run %s
+                    Scenario: %s · mode: %s · status: %s
+
+                    REPORT.md              engineering report (stages, decisions, approvals, metrics, model calls)
+                    code/                  the generated source code (workspace at its latest commit)
+                    artifacts/<stage>.json latest output of each agent
+                    artifacts/history/     every artifact version, named <stage>-<hash>.json
+                    decisions.json         every recorded decision with its rationale
+                    approvals.json         who approved or rejected what, and when
+                    llm-calls.json         every model call: provider, model, tokens, latency, outcome
+                    metrics.json           reliability metrics
+                    audit-log.json         this run's hash-chained audit events
+                    git-log.txt            commit history of the workspace (one commit per checkpoint)
+                    requirement.txt        the final requirement, with clarification answers
+                    """.formatted(runId, run.scenario(), run.mode(), run.status()));
+            zipEntry(zip, root + "REPORT.md", Files.readString(reportFile));
+            StringBuilder req = new StringBuilder(run.requirement()).append("\n");
+            run.clarifications().forEach((k, v) -> req.append("\n").append(k).append(": ").append(v));
+            zipEntry(zip, root + "requirement.txt", req.toString());
+            for (Map.Entry<String, RunStore.StageRow> e : store.stages(runId).entrySet()) {
+                String hash = e.getValue().artifactHash();
+                if (hash != null) store.artifactJson(runId, hash).ifPresent(j ->
+                        zipEntry(zip, root + "artifacts/" + e.getKey() + ".json", Json.pretty(Json.readTree(j))));
+            }
+            for (RunStore.ArtifactRow a : store.artifactHistory(runId)) {
+                store.artifactJson(runId, a.hash()).ifPresent(j -> zipEntry(zip,
+                        root + "artifacts/history/" + a.stage() + "-" + a.hash().substring(0, 12) + ".json", Json.pretty(Json.readTree(j))));
+            }
+            zipEntry(zip, root + "decisions.json", Json.pretty(decisions(runId)));
+            zipEntry(zip, root + "approvals.json", Json.pretty(store.approvals(runId)));
+            zipEntry(zip, root + "llm-calls.json", Json.pretty(store.llmCalls(runId)));
+            zipEntry(zip, root + "metrics.json", Json.pretty(Metrics.compute(store, runId)));
+            zipEntry(zip, root + "audit-log.json", Json.pretty(events(runId, 0).get("events")));
+            zipEntry(zip, root + "git-log.txt", String.valueOf(commits(runId).get("log")));
+            if (Files.isDirectory(ws.root())) {
+                for (String f : ws.listFiles()) {
+                    zip.putNextEntry(new java.util.zip.ZipEntry(root + "code/" + f));
+                    zip.write(Files.readAllBytes(ws.resolveSafe(f)));
+                    zip.closeEntry();
+                }
+            }
+        }
+        return new Download(buf.toByteArray(), "application/zip", runId + ".zip");
+    }
+
+    /**
+     * @param zip  ZIP being written
+     * @param name entry path
+     * @param text UTF-8 content
+     */
+    private static void zipEntry(java.util.zip.ZipOutputStream zip, String name, String text) {
+        try {
+            zip.putNextEntry(new java.util.zip.ZipEntry(name));
+            zip.write(text.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     /** @return whether the whole audit hash chain is intact, with the number of events checked */

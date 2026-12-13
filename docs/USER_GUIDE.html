@@ -330,6 +330,12 @@ hand artifacts to each other. It is built for presenting to stakeholders.</p>
     the console server; it is never written to disk, the run history, the audit log or the screen, and it is cleared when you
     stop <code>./sdlc serve</code>. <i>List models this key can use</i> fills the model box with what your account can call.</div>
 </div>
+<h3>Downloading everything a run produced</h3>
+<p>For runs on your machine, <b>Results → ⬇ Download ZIP</b> (also on the Live pipeline bar once a run is COMPLETED) downloads
+<code>&lt;run-id&gt;.zip</code> with: <code>code/</code> (the generated source), <code>REPORT.md</code>, <code>artifacts/&lt;stage&gt;.json</code>
+and every earlier version in <code>artifacts/history/</code>, <code>decisions.json</code>, <code>approvals.json</code>, <code>llm-calls.json</code>,
+<code>metrics.json</code>, <code>audit-log.json</code>, <code>git-log.txt</code> and <code>requirement.txt</code>. The same is available at
+<code>GET /api/runs/&lt;run-id&gt;/download</code>.</p>
 <h3>Seeing the requirement, and submitting your own</h3>
 <ul>
   <li>Every run shows a <b>Requirement submitted</b> card above the graph. It updates as the run goes: answers to clarifying
