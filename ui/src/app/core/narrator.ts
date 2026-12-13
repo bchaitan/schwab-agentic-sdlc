@@ -143,9 +143,8 @@ export function narrate(e: RunEvent): Narration {
           : 'The gateway will try the next model in the chain.',
         detail: [String(p.message ?? '')] };
     case 'LLM_FALLBACK_USED':
-      return { ...base, tone: 'warn', title: `Fallback model used: ${p.servedBy}`,
-        text: `The primary model did not answer, so the request was served by ${p.servedBy} and the run continued.`,
-        detail: [`Primary model error: ${String(p.primaryError ?? '')}`] };
+      return { ...base, tone: 'info', title: `Fallback model used: ${p.servedBy}`,
+        text: `The primary model did not return a result for this step, so the gateway handed it to the fallback model (${p.servedBy}) and the run continued.` };
     case 'STAGE_FAILED':
       return { ...base, tone: 'bad', title: `${who} failed: escalated to a human`,
         text: 'The retry budget is exhausted. The workspace is back at the last good checkpoint and the run stops safely until a person intervenes.',

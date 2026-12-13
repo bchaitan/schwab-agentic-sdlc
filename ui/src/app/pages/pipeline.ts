@@ -789,6 +789,8 @@ export class Pipeline implements OnInit, OnDestroy {
       this.ensureBody(e.payload.artifact);
       if (animate) this.selected.set(e.stage);
     }
+    // A failed model call is followed by the fallback model; the story shows only the fallback (full detail stays in the audit log)
+    if (e.type === 'LLM_CALL_FAILED') return 0;
     const n = narrate(e);
     this.current.set(n);
     this.narrations.update((l) => [n, ...l].slice(0, 200));
