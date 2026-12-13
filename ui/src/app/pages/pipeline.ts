@@ -15,6 +15,9 @@ const HUMAN_ACTIONS = new Set(['APPROVAL_GRANTED', 'APPROVAL_REJECTED', 'CLARIFI
 
 interface HumanStep { event: RunEvent; title: string; text: string; detail: string[]; button: string; }
 
+/** sessionStorage key holding the live run this tab is following, so leaving and returning to the page keeps it. */
+const LIVE_RUN_KEY = 'sdlc.liveRun';
+
 @Component({
   selector: 'app-pipeline',
   imports: [FormsModule, PipelineGraph, ArtifactView, RouterLink],
@@ -633,9 +636,11 @@ export class Pipeline implements OnInit, OnDestroy {
       this.refreshProviders();
     }
     const q = this.route.snapshot.queryParamMap;
-    if (q.get('run') && this.api.online()) {
+    // the menu links to /pipeline without ?run=, so coming back from another page re-attaches to the run in progress
+    const runId = q.get('run') ?? (q.get('recorded') ? null : sessionStorage.getItem(LIVE_RUN_KEY));
+    if (runId && this.api.online()) {
       this.source.set('live');
-      this.attachLive(q.get('run')!);
+      this.attachLive(runId, !q.get('run'));
     } else {
       this.loadRecorded(q.get('recorded') ?? 'brownfield', false);
     }
@@ -655,6 +660,7 @@ export class Pipeline implements OnInit, OnDestroy {
     this.liveRunId.set(null);
     this.liveDetail.set(null);
     this.error.set(null);
+    sessionStorage.removeItem(LIVE_RUN_KEY);
     if (s === 'recorded') this.loadRecorded(this.recordedId() ?? 'brownfield', false);
     else this.loaded.set(false);
   }
@@ -854,10 +860,17 @@ export class Pipeline implements OnInit, OnDestroy {
     this.liveRunId.set(null);
     this.liveDetail.set(null);
     this.loaded.set(false);
+    sessionStorage.removeItem(LIVE_RUN_KEY);
     this.router.navigate([], { queryParams: {}, replaceUrl: true });
   }
 
-  private attachLive(runId: string) {
+  /**
+   * Follows a live run: polls its status and events and plays them in the pipeline view.
+   * @param catchUp true when returning to a run already in progress: show its current state at once instead of
+   *                replaying every event from the start
+   */
+  private attachLive(runId: string, catchUp = false) {
+    sessionStorage.setItem(LIVE_RUN_KEY, runId);
     this.resetPlayer();
     this.bodies.set({});
     this.liveRunId.set(runId);
@@ -873,11 +886,13 @@ export class Pipeline implements OnInit, OnDestroy {
           this.events.push(...ev.events);
           this.lastSeq = ev.events[ev.events.length - 1].seq;
           this.totalCount.set(this.events.length);
-          if (!this.playing() && !this.timer) this.play();
+          if (catchUp) { catchUp = false; this.toEnd(); }
+          else if (!this.playing() && !this.timer) this.play();
         }
         this.liveDetail.set(d);
         if (!this.reqText()) { this.reqText.set(d.run.requirement); this.reqOriginal.set(d.run.requirement); }
       } catch (e: any) {
+        if (e?.status === 404) { this.newLive(); return; } // the remembered run no longer exists (e.g. a fresh database)
         this.error.set('Lost contact with the backend: ' + (e?.message ?? e));
       }
     };
