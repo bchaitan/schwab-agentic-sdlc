@@ -103,7 +103,7 @@ public final class Orchestrator {
         store.setBaseCommit(runId, base);
         store.event(runId, "RUN_CREATED", null, Map.of("scenario", scenario.name(), "type", scenario.type(), "mode", mode,
                 "autoApprove", autoApprove, "baseCommit", base, "providers", llm.providerNames(),
-                "graph", graph.topologicalOrder(), "requirement", scenario.requirement().trim()));
+                "stageProviders", llm.stageProviderNames(), "graph", graph.topologicalOrder(), "requirement", scenario.requirement().trim()));
         return runId;
     }
 

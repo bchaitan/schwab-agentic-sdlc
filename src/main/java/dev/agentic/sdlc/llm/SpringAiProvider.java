@@ -71,7 +71,7 @@ public final class SpringAiProvider implements LlmProvider {
                 .orElseThrow(() -> new LlmException(LlmException.Kind.UNAVAILABLE, "no API key for " + provider));
         ArtifactOutputConverter<T> converter = new ArtifactOutputConverter<>(type);
         // native structured output: the artifact's JSON Schema goes on the chat options, the API enforces it
-        ChatModel chatModel = chatModel(key, (int) req.maxTokens(), converter.getJsonSchema());
+        ChatModel chatModel = chatModel(key, (int) req.maxTokens(), converter.getJsonSchema(), req.effort());
         // messages are passed as a Prompt, not as template text: artifacts are JSON and full of braces
         Prompt prompt = new Prompt(List.of(new SystemMessage(req.system()), new UserMessage(req.user())));
         ChatResponse response;
@@ -107,13 +107,19 @@ public final class SpringAiProvider implements LlmProvider {
      * Builds the Spring AI chat model for this provider. Keys come from the console or the environment; base URLs
      * can be redirected (a proxy, or a mock server in tests) the same way as for the direct clients.
      */
-    private ChatModel chatModel(String key, int maxTokens, String schema) {
+    private ChatModel chatModel(String key, int maxTokens, String schema, String effort) {
         Duration timeout = Duration.ofMinutes(10);
         return switch (provider) {
             case "claude" -> {
                 AnthropicChatOptions.Builder o = AnthropicChatOptions.builder();
                 o.model(model).maxTokens(maxTokens);
                 o.outputSchema(schema);
+                // the system prompt (instructions plus the stage's shared context, e.g. the design) is the same for
+                // every task of a stage: cache it, so later calls pay about a tenth of the input price for it
+                o.cacheOptions(org.springframework.ai.anthropic.AnthropicCacheOptions.builder()
+                        .strategy(org.springframework.ai.anthropic.AnthropicCacheStrategy.SYSTEM_ONLY).build());
+                // keeps the schema set above; lower effort means fewer thinking (output) tokens
+                if (effort != null && !effort.isBlank()) o.effort(com.anthropic.models.messages.OutputConfig.Effort.of(effort));
                 o.apiKey(key).timeout(timeout).maxRetries(2);
                 String base = System.getProperty("sdlc.anthropic.baseUrl", System.getenv("ANTHROPIC_BASE_URL"));
                 if (base != null && !base.isBlank()) o.baseUrl(base);

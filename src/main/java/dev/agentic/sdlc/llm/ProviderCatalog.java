@@ -120,6 +120,27 @@ public final class ProviderCatalog {
         return models.stream().map(m -> create(p, m)).toList();
     }
 
+    /** Default model for the implementation stage of a Claude run: half the price of Opus, and it handles the code tasks. */
+    public static final String CLAUDE_IMPLEMENT_MODEL = "claude-sonnet-5-5";
+
+    /**
+     * Stage-specific chains for a run mode. A Claude run sends the implementation stage (one call per task, the bulk of
+     * the cost) to {@link #CLAUDE_IMPLEMENT_MODEL}, falling back to {@link #CLAUDE_LAST_RESORT} on a refusal.
+     * {@code SDLC_IMPLEMENT_MODEL=<model>} picks another model; {@code SDLC_IMPLEMENT_MODEL=run} uses the run's own chain.
+     *
+     * @param mode run mode
+     * @return stage name to provider chain; empty for replay, hybrid and non-Claude runs
+     */
+    public static Map<String, List<LlmProvider>> stageChains(String mode) {
+        if (!providerOf(mode).equals("claude")) return Map.of();
+        String m = System.getProperty("sdlc.implement.model", System.getenv("SDLC_IMPLEMENT_MODEL"));
+        if (m != null && m.strip().equalsIgnoreCase("run")) return Map.of();
+        String model = m == null || m.isBlank() ? CLAUDE_IMPLEMENT_MODEL : m.strip();
+        List<String> models = new ArrayList<>(List.of(model));
+        if (!models.contains(CLAUDE_LAST_RESORT)) models.add(CLAUDE_LAST_RESORT);
+        return Map.of("implement", models.stream().map(x -> create("claude", x)).toList());
+    }
+
     /**
      * @param provider provider id
      * @param model    model id

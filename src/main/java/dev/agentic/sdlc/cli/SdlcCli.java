@@ -76,7 +76,35 @@ public final class SdlcCli implements Callable<Integer> {
     }
 
     /**
-     * @param mode     run mode, e.g. {@code fixture}, {@code claude}, {@code openai:gpt-6.2-sol}
+     * @param mode     run mode
+     * @param fixtures fixtures directory for replay
+     * @param store    run store for the call log
+     * @param maxCalls model-call budget
+     * @return the gateway for the mode, with any stage-specific chains (e.g. Sonnet for implementation)
+     */
+    public static LlmGateway gateway(String mode, Path fixtures, RunStore store, int maxCalls) {
+        return new LlmGateway(providers(mode, fixtures), store, maxCalls)
+                .withStageChains(ProviderCatalog.stageChains(ProviderCatalog.validateMode(mode)));
+    }
+
+    /**
+     * The gateway for an existing run. Once an operator has switched the run's model, that model serves every
+     * stage, so the per-stage default (Sonnet for implementation) is not re-applied on resume.
+     *
+     * @param run      the run
+     * @param fixtures fixtures directory for replay
+     * @param store    run store
+     * @param maxCalls model-call budget
+     * @return the gateway
+     */
+    public static LlmGateway gateway(RunStore.RunRow run, Path fixtures, RunStore store, int maxCalls) {
+        boolean switched = store.events(run.id()).stream().anyMatch(e -> e.type().equals("MODEL_SWITCHED"));
+        return switched ? new LlmGateway(providers(run.mode(), fixtures), store, maxCalls)
+                : gateway(run.mode(), fixtures, store, maxCalls);
+    }
+
+    /**
+     * @param mode     run mode
      * @param fixtures fixtures directory for replay
      * @return the provider chain for the mode
      * @throws ParameterException for an invalid mode
@@ -100,7 +128,7 @@ public final class SdlcCli implements Callable<Integer> {
         Path fixtures = Scenario.load(home().resolve("scenarios").resolve(run.scenario()))
                 .fixturesDir(home().resolve("scenarios").resolve(run.scenario()));
         OrchestratorConfig cfg = OrchestratorConfig.defaults(home());
-        LlmGateway llm = new LlmGateway(providers(run.mode(), fixtures), store, cfg.maxLlmCalls());
+        LlmGateway llm = gateway(run, fixtures, store, cfg.maxLlmCalls());
         return new Orchestrator(store, PipelineGraph.defaultSdlc(), agents(), cfg, llm, new ApprovalBroker(interactive),
                 System.out::println);
     }
@@ -197,7 +225,7 @@ public final class SdlcCli implements Callable<Integer> {
                 Path fixtures = sc.fixturesDir(dir);
                 OrchestratorConfig cfg = OrchestratorConfig.defaults(root.home());
                 Orchestrator o = new Orchestrator(store, PipelineGraph.defaultSdlc(), agents(), cfg,
-                        new LlmGateway(providers(m, fixtures), store, cfg.maxLlmCalls()), new ApprovalBroker(interactive), System.out::println);
+                        gateway(m, fixtures, store, cfg.maxLlmCalls()), new ApprovalBroker(interactive), System.out::println);
                 o.createRun(runId, sc, sc.seedDir(dir), ws, m, autoApprove);
                 System.out.println("Run " + runId + " · scenario " + sc.name() + " (" + sc.type() + ") · mode " + m
                         + " · auto-approve " + autoApprove);

@@ -648,7 +648,10 @@ public final class ApiServer {
         Path scDir = home.resolve("scenarios").resolve(scenario);
         Path fixtures = Scenario.load(scDir).fixturesDir(scDir);
         OrchestratorConfig cfg = OrchestratorConfig.defaults(home);
-        LlmGateway llm = new LlmGateway(SdlcCli.providers(mode, fixtures), store, cfg.maxLlmCalls());
+        // after an operator's model switch, that model serves every stage (no per-stage default on resume)
+        boolean switched = store.events(runId).stream().anyMatch(e -> e.type().equals("MODEL_SWITCHED"));
+        LlmGateway llm = switched ? new LlmGateway(SdlcCli.providers(mode, fixtures), store, cfg.maxLlmCalls())
+                : SdlcCli.gateway(mode, fixtures, store, cfg.maxLlmCalls());
         gateways.put(runId, llm);
         Deque<String> lines = console.computeIfAbsent(runId, k -> new ConcurrentLinkedDeque<>());
         return new Orchestrator(store, graph, SdlcCli.agents(), cfg, llm, new ApprovalBroker(false), line -> {

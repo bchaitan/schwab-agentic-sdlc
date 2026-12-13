@@ -84,7 +84,9 @@ export function narrate(e: RunEvent): Narration {
     case 'RUN_CREATED':
       return { ...base, tone: 'info', title: 'Run created',
         text: `Scenario "${p.scenario}" (${p.type}) in ${p.mode === 'fixture' ? 'replay' : p.mode} mode. The orchestrator seeded a git workspace (base commit ${String(p.baseCommit ?? '').slice(0, 7)}) and loaded the 9-stage dependency graph.`,
-        detail: [`Model providers in fallback order: ${list(p.providers).join(' → ') || 'n/a'}`, `Auto-approve ceiling: ${p.autoApprove}`] };
+        detail: [`Model providers in fallback order: ${list(p.providers).join(' → ') || 'n/a'}`,
+          ...Object.entries(p.stageProviders ?? {}).map(([st, ps]) => `${st} stage uses: ${list(ps).join(' → ')}`),
+          `Auto-approve ceiling: ${p.autoApprove}`] };
     case 'RUN_EXECUTING':
       return { ...base, tone: 'info', title: 'Orchestrator scheduling', text: 'The scheduler starts every stage whose dependencies are satisfied, in parallel where the graph allows.' };
     case 'STAGE_STARTED':

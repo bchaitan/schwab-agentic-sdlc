@@ -48,6 +48,10 @@ public final class ImplementationAgent implements Agent {
         Set<String> providers = new LinkedHashSet<>();
 
         boolean check = taskChecksEnabled(ctx);
+        // identical for every task and fix of this stage, so the provider can cache it: instructions, design, criteria
+        String system = Prompts.IMPLEMENT
+                + LlmAgents.section("DESIGN", Json.pretty(design))
+                + LlmAgents.section("ACCEPTANCE CRITERIA (whole change)", String.join("\n", spec.acceptanceCriteria()));
         List<Task> ordered = orderTasks(plan.tasks());
         List<Task> toRun = ordered;
         Map<String, List<String>> evidence = Map.of();
@@ -81,8 +85,6 @@ public final class ImplementationAgent implements Agent {
             List<String> uses = contextFiles(task, ordered, dedupePaths(files), ctx.workspace().listFiles(), ctx.workspace()::read);
             if (!uses.isEmpty()) ctx.event("TASK_CONTEXT", Map.of("task", task.id(), "files", uses));
             String user = LlmAgents.section("TASK", Json.pretty(task))
-                    + LlmAgents.section("DESIGN", Json.pretty(design))
-                    + LlmAgents.section("ACCEPTANCE CRITERIA (whole change)", String.join("\n", spec.acceptanceCriteria()))
                     + LlmAgents.section(why.isEmpty() ? "CURRENT FILES OWNED BY THIS TASK" : "CURRENT FILES (this task's files and the files the failures point to)",
                             fileContents(ctx, dedupePaths(files)))
                     + (uses.isEmpty() ? "" : LlmAgents.section("EXISTING CODE THIS TASK BUILDS ON (written by earlier tasks: call these classes exactly as declared here)",
@@ -93,14 +95,14 @@ public final class ImplementationAgent implements Agent {
                                     + ". The other tasks' code is already in the workspace and is not being regenerated:"
                                     + " change only what this task needs to fix the root cause."))
                     + LlmAgents.feedbackSection(ctx);
-            LlmResult<ChangeSet> r = ctx.llm().generate(ctx.request(Prompts.IMPLEMENT, user, task.id(), 32000), ChangeSet.class);
+            LlmResult<ChangeSet> r = ctx.llm().generate(ctx.request(system, user, task.id(), 32000).withEffort(taskEffort(task)), ChangeSet.class);
             List<String> shown = new ArrayList<>(files);
             shown.addAll(uses);
             r = onlySeenFiles(ctx, task, r, dedupePaths(shown));
             record(ctx, task, r, all, decisions, summaries, providers);
             ctx.event("TASK_COMPLETED", Map.of("task", task.id(), "files", r.value().files().stream().map(FileChange::path).toList(),
                     "provider", r.provider()));
-            if (check) checkAndFix(ctx, task, design, r.value(), all, decisions, summaries, providers);
+            if (check) checkAndFix(ctx, task, system, r.value(), all, decisions, summaries, providers);
         }
         ChangeSet merged = new ChangeSet(String.join("\n", summaries), dedupe(all), decisions);
         return StageOutput.of(merged, decisions, String.join(",", providers))
@@ -130,7 +132,7 @@ public final class ImplementationAgent implements Agent {
      * those tests fail, the same task is sent back to the model with the failures (up to {@link #MAX_FIX_ROUNDS}
      * times). A task that still fails does not stop the stage: the QA Engineer's full test run is the gate.
      */
-    private void checkAndFix(StageContext ctx, Task task, DesignDoc design, ChangeSet first, List<FileChange> all,
+    private void checkAndFix(StageContext ctx, Task task, String system, ChangeSet first, List<FileChange> all,
                              List<Decision> decisions, List<String> summaries, Set<String> providers) {
         if (!ctx.workspace().exists("pom.xml")) return;
         Set<String> testClasses = new LinkedHashSet<>(testClasses(first));
@@ -169,13 +171,12 @@ public final class ImplementationAgent implements Agent {
             related.addAll(task.files() == null ? List.of() : task.files());
             related = dedupePaths(related);
             String user = LlmAgents.section("TASK", Json.pretty(task))
-                    + LlmAgents.section("DESIGN", Json.pretty(design))
                     + LlmAgents.section("CURRENT FILES (files named in the errors, the types they refer to, and this task's files)", fileContents(ctx, related))
                     + LlmAgents.section("ALL WORKSPACE FILES", String.join("\n", ctx.workspace().listFiles()))
                     + LlmAgents.section("FEEDBACK (your build/test check failed: fix the root cause)", report);
             LlmResult<ChangeSet> fix;
             try {
-                fix = ctx.llm().generate(ctx.request(Prompts.IMPLEMENT, user, task.id() + ".fix" + (round + 1), 32000), ChangeSet.class);
+                fix = ctx.llm().generate(ctx.request(system, user, task.id() + ".fix" + (round + 1), 32000).withEffort(fixEffort()), ChangeSet.class);
             } catch (dev.agentic.sdlc.llm.LlmException e) {
                 // no model could produce a fix (or a replay has none recorded): leave it to the QA stage's feedback loop
                 ctx.event("TASK_CHECK", Map.of("task", task.id(), "round", round + 1, "ok", false, "skipped", true,
@@ -208,6 +209,36 @@ public final class ImplementationAgent implements Agent {
             else files.append("### ").append(f).append(" (new file)\n");
         }
         return files.toString();
+    }
+
+    /**
+     * Thinking effort for a task: {@code low} for a LOW-risk task, {@code medium} otherwise. Lower effort means fewer
+     * thinking tokens, which are billed as output. {@code SDLC_IMPLEMENT_EFFORT=low|medium|high} sets one level for
+     * every task; {@code default} leaves it to the model.
+     */
+    static String taskEffort(Task task) {
+        String fixed = effortSetting("SDLC_IMPLEMENT_EFFORT", "sdlc.implement.effort");
+        if (fixed != null) return fixed.equals("default") ? null : fixed;
+        return "LOW".equalsIgnoreCase(task.risk()) ? "low" : "medium";
+    }
+
+    /**
+     * Thinking effort for a fix after a failed check: {@code low} by default, since the compiler or test errors and
+     * the files they point to are in the prompt. {@code SDLC_FIX_EFFORT=low|medium|high|default} overrides it.
+     */
+    static String fixEffort() {
+        String fixed = effortSetting("SDLC_FIX_EFFORT", "sdlc.fix.effort");
+        return fixed == null ? "low" : fixed.equals("default") ? null : fixed;
+    }
+
+    private static String effortSetting(String env, String property) {
+        String v = System.getProperty(property, System.getenv(env));
+        if (v == null || v.isBlank()) return null;
+        v = v.strip().toLowerCase(Locale.ROOT);
+        if (!List.of("low", "medium", "high", "xhigh", "max", "default").contains(v)) {
+            throw new IllegalArgumentException(env + " must be low, medium, high, xhigh, max or default, not " + v);
+        }
+        return v;
     }
 
     static final int CONTEXT_MAX_FILES = 20;

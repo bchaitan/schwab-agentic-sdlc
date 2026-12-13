@@ -15,6 +15,8 @@ public final class LlmGateway {
 
     /** Replaced as a whole by {@link #switchTo}; each call reads it once, so a call in flight finishes on its own chain. */
     private volatile List<LlmProvider> chain;
+    /** Stage-specific chains (e.g. a cheaper model for implementation); cleared when an operator switches model. */
+    private volatile Map<String, List<LlmProvider>> stageChains = Map.of();
     private final RunStore store;
     private final int maxCallsPerRun;
     private final AtomicInteger calls = new AtomicInteger();
@@ -40,6 +42,27 @@ public final class LlmGateway {
     public void switchTo(List<LlmProvider> newChain) {
         if (newChain.isEmpty()) throw new IllegalArgumentException("at least one provider required");
         this.chain = List.copyOf(newChain);
+        this.stageChains = Map.of(); // the operator's explicit choice applies to every stage
+    }
+
+    /**
+     * Routes one stage to its own provider chain, for example the implementation stage to a cheaper model.
+     *
+     * @param chains stage name to providers in fallback order; empty chains are ignored
+     * @return this gateway
+     */
+    public LlmGateway withStageChains(Map<String, List<LlmProvider>> chains) {
+        Map<String, List<LlmProvider>> m = new java.util.HashMap<>();
+        chains.forEach((k, v) -> { if (!v.isEmpty()) m.put(k, List.copyOf(v)); });
+        this.stageChains = Map.copyOf(m);
+        return this;
+    }
+
+    /** @return provider names per stage that has its own chain */
+    public Map<String, List<String>> stageProviderNames() {
+        Map<String, List<String>> m = new java.util.TreeMap<>();
+        stageChains.forEach((k, v) -> m.put(k, v.stream().map(LlmProvider::name).toList()));
+        return m;
     }
 
     /** @return the names of the providers in the chain, in order */
@@ -62,7 +85,7 @@ public final class LlmGateway {
             throw new LlmException(LlmException.Kind.BUDGET_EXCEEDED, "LLM call budget of " + maxCallsPerRun + " exhausted");
         }
         LlmException last = null;
-        List<LlmProvider> chain = this.chain;
+        List<LlmProvider> chain = stageChains.getOrDefault(req.stage(), this.chain);
         for (int i = 0; i < chain.size(); i++) {
             LlmProvider p = chain.get(i);
             long start = System.currentTimeMillis();
