@@ -12,6 +12,11 @@ export const RECORDED: { id: string; title: string; blurb: string }[] = [
   { id: 'greenfield-live', title: 'Live Claude run (stopped safely)', blurb: 'Real models: clarifications, model refusals served by fallback, a dependency guardrail, rollback and escalation.' },
 ];
 
+export interface ProviderInfo {
+  id: string; label: string; vendor: string; defaultModel: string; fallbackModel: string; suggestedModels: string[];
+  envVars: string[]; keyUrl: string; keyConfigured: boolean; keySource: 'SESSION' | 'ENVIRONMENT' | 'NONE';
+}
+
 /** Talks to the orchestrator's REST API (`./sdlc serve`) and loads recorded runs bundled with the UI. */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
@@ -58,6 +63,13 @@ export class ApiService {
   report(id: string) { return this.get<{ markdown: string }>(`/api/runs/${id}/report`); }
   commits(id: string) { return this.get<{ log: string }>(`/api/runs/${id}/commits`); }
   verifyAudit() { return this.get<{ intact: boolean; events?: number; error?: string }>('/api/audit/verify'); }
+
+  providers() { return this.get<ProviderInfo[]>('/api/providers'); }
+  saveKey(provider: string, apiKey: string, verify: boolean) {
+    return this.post<{ ok: boolean; verified: boolean; models: string[] }>(`/api/providers/${provider}/key`, { apiKey, verify });
+  }
+  forgetKey(provider: string) { return this.post(`/api/providers/${provider}/forget`, {}); }
+  providerModels(provider: string) { return this.get<{ models: string[] }>(`/api/providers/${provider}/models`); }
 
   startRun(body: { scenario: string; mode: string; autoApprove: string; requirement?: string }) {
     return this.post<{ runId: string }>('/api/runs', body);

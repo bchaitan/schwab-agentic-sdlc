@@ -324,7 +324,11 @@ hand artifacts to each other. It is built for presenting to stakeholders.</p>
   <div class="card"><h4>Run it live <span class="pill warn">real execution</span></h4>
     Starts a real run on your machine. Agents work, Maven builds and tests the generated code, and the run pauses for <b>you</b>
     at checkpoints: approve, reject with feedback, answer clarifying questions, amend the requirement, safe-stop, resume, or retry after a failure.
-    Choose <i>Reference replay</i> (no key, about 1 minute) or <i>Claude</i> (needs <code>ANTHROPIC_API_KEY</code> exported before <code>./sdlc serve</code>).</div>
+    Under <b>Agents run on</b> choose <i>Reference replay</i> (no key, about 1 minute) or a live AI provider:
+    <i>Anthropic Claude</i>, <i>OpenAI GPT</i> or <i>Google Gemini</i>. For a live provider, pick the model and paste its
+    API key, then click <i>Check and save key</i>. The key is checked with a free "list models" call and held only in the memory of
+    the console server; it is never written to disk, the run history, the audit log or the screen, and it is cleared when you
+    stop <code>./sdlc serve</code>. <i>List models this key can use</i> fills the model box with what your account can call.</div>
 </div>
 <h3>Seeing the requirement, and submitting your own</h3>
 <ul>
@@ -498,24 +502,34 @@ aliases (<code>"customAlias"</code> field, 409 if taken) and expiry (<code>"expi
 Ambiguous adds <code>/api/v1/ops/reliability</code> (buffered and dropped click counts).</div>
 
 <!-- ================================================================== -->
-<h2 id="live">9. Live mode with Claude</h2>
+<h2 id="live">9. Live mode with an AI provider (Claude, OpenAI or Gemini)</h2>
+<p>The agents are provider-agnostic. Each provider turns the same prompt and artifact type into the same typed result,
+so gates, approvals, rollback and the audit trail work the same whichever model you use. The easiest way is the web console
+(<b>Live pipeline → Run it live → Agents run on</b>, then paste the key). From the terminal:</p>
 <ol class="steps">
-  <li><b>Get an API key</b> from the <a href="https://platform.claude.com/">Claude Console</a> (Settings → API keys).
+  <li><b>Get an API key</b> from the provider: <a href="https://console.anthropic.com/settings/keys">Anthropic</a>,
+    <a href="https://platform.openai.com/api-keys">OpenAI</a> or <a href="https://aistudio.google.com/apikey">Google AI Studio</a>.
     API usage is billed to that account.</li>
   <li><b>Set it for the current terminal only.</b> Never put it in a file inside this repository.
-<pre><code>export ANTHROPIC_API_KEY='sk-ant-…'</code></pre></li>
+<pre><code>export ANTHROPIC_API_KEY='…'   # Claude
+export OPENAI_API_KEY='…'      # OpenAI
+export GEMINI_API_KEY='…'      # Google Gemini (GOOGLE_API_KEY also works)</code></pre></li>
   <li><b>Run a scenario live.</b> <code>--auto-approve medium</code> lets LOW and MEDIUM risk steps through and asks
     you for anything HIGH risk and for the release.
-<pre><code>./sdlc run greenfield --mode claude --auto-approve medium</code></pre></li>
+<pre><code>./sdlc run greenfield --mode claude --auto-approve medium
+./sdlc run greenfield --mode openai --auto-approve medium
+./sdlc run greenfield --mode gemini:gemini-3.8-flash      # provider:model picks a model</code></pre></li>
   <li><b>Answer questions and approvals</b> exactly as in <a href="#walk">section 6</a>. Live agents often ask
     clarifying questions the replay does not.</li>
 </ol>
 <table>
   <tr><th><code>--mode</code></th><th>Agents use</th></tr>
   <tr><td><code>fixture</code></td><td>Reference replay only (no key, deterministic)</td></tr>
-  <tr><td><code>claude</code></td><td>Claude Opus 5.5, falling back to Claude Sonnet 5.5 if a call fails or is declined</td></tr>
+  <tr><td><code>claude[:model]</code></td><td>Claude Opus 5.5, falling back to Claude Sonnet 5.5 if a call fails or is declined</td></tr>
+  <tr><td><code>openai[:model]</code></td><td>GPT-6.3 Astra, falling back to GPT-6 Luna</td></tr>
+  <tr><td><code>gemini[:model]</code></td><td>Gemini 4 Argon, falling back to Gemini 3.8 Flash</td></tr>
   <tr><td><code>hybrid</code></td><td>Claude Opus 5.5, falling back to the reference replay</td></tr>
-  <tr><td><code>auto</code> (default)</td><td><code>claude</code> if <code>ANTHROPIC_API_KEY</code> is set, otherwise <code>fixture</code></td></tr>
+  <tr><td><code>auto</code> (default)</td><td>The first provider with a key set (Claude, then OpenAI, then Gemini), otherwise <code>fixture</code></td></tr>
 </table>
 <div class="warn"><b>What to expect from a live run</b>
 <ul>
@@ -647,7 +661,8 @@ impact_analysis, design, plan, implement, test, security_review, docs, release_r
 <h2 id="config">14. Configuration and guardrails</h2>
 <table>
   <tr><th>Setting</th><th>Default</th><th>Where</th></tr>
-  <tr><td><code>ANTHROPIC_API_KEY</code></td><td>unset (replay mode)</td><td>Environment variable</td></tr>
+  <tr><td><code>ANTHROPIC_API_KEY</code> / <code>OPENAI_API_KEY</code> / <code>GEMINI_API_KEY</code></td><td>unset (replay mode)</td><td>Environment variable, or enter the key in the console</td></tr>
+  <tr><td><code>OPENAI_BASE_URL</code> / <code>GEMINI_BASE_URL</code></td><td>public endpoints</td><td>Environment variable (for a proxy or gateway)</td></tr>
   <tr><td><code>SDLC_HOME</code></td><td>project folder</td><td>Environment variable</td></tr>
   <tr><td>Max changed lines per implementation (blocking)</td><td>4000</td><td rowspan="6"><code>engine/OrchestratorConfig.java</code><br>(rebuild after changing)</td></tr>
   <tr><td>Changed lines that make a change HIGH risk</td><td>400</td></tr>
@@ -682,7 +697,7 @@ responses (LOW). Protected paths that agents may not modify: <code>.github/</cod
       <td>Read the reasons in <code>./sdlc status &lt;run&gt;</code> and the timeline in REPORT.md. The workspace has already been rolled back. Fix the cause, then <code>./sdlc retry &lt;run&gt; &lt;stage&gt; --by NAME --note "…"</code>.</td></tr>
   <tr><td>Live mode: "model declined the request (category=…)"</td>
       <td>The API declined the request; the fallback model is tried automatically. If both decline, the stage stops for a human. Try again later, simplify the requirement, or use replay mode.</td></tr>
-  <tr><td>Live mode: <code>API error 401</code></td><td>The key is missing or invalid. Re-export <code>ANTHROPIC_API_KEY</code> in the same terminal.</td></tr>
+  <tr><td>Live mode: <code>API error 401</code></td><td>The key is missing or invalid. Re-enter the key in the console, or re-export the provider's key variable in the same terminal.</td></tr>
   <tr><td>Changes to orchestrator code have no effect</td><td>Rebuild the jar: <code>./mvnw -q package -DskipTests</code>.</td></tr>
   <tr><td>Odd characters instead of ✔ ▶ ⏸</td><td>Use a UTF-8 terminal (macOS Terminal and iTerm2 are by default).</td></tr>
 </table>

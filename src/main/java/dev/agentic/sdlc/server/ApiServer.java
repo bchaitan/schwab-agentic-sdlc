@@ -8,7 +8,9 @@ import dev.agentic.sdlc.engine.*;
 import dev.agentic.sdlc.graph.PipelineGraph;
 import dev.agentic.sdlc.graph.StageSpec;
 import dev.agentic.sdlc.graph.StageStatus;
-import dev.agentic.sdlc.llm.ClaudeProvider;
+import dev.agentic.sdlc.llm.LlmException;
+import dev.agentic.sdlc.llm.ProviderCatalog;
+import dev.agentic.sdlc.llm.ProviderKeys;
 import dev.agentic.sdlc.llm.LlmGateway;
 import dev.agentic.sdlc.report.Metrics;
 import dev.agentic.sdlc.report.RunReport;
@@ -85,7 +87,11 @@ public final class ApiServer {
 
     private List<Route> buildRoutes() {
         return List.of(
-            get("/api/health", (m, b, q) -> Map.of("status", "UP", "liveModeAvailable", ClaudeProvider.credentialsPresent())),
+            get("/api/health", (m, b, q) -> Map.of("status", "UP", "liveModeAvailable", ProviderCatalog.anyLive())),
+            get("/api/providers", (m, b, q) -> ProviderCatalog.describe()),
+            post("/api/providers/(claude|openai|gemini)/key", (m, b, q) -> saveKey(m.group(1), b)),
+            post("/api/providers/(claude|openai|gemini)/forget", (m, b, q) -> { ProviderKeys.forget(m.group(1)); return Map.of("ok", true); }),
+            get("/api/providers/(claude|openai|gemini)/models", (m, b, q) -> listModels(m.group(1))),
             get("/api/graph", (m, b, q) -> graphJson()),
             get("/api/scenarios", (m, b, q) -> scenarios()),
             get("/api/runs", (m, b, q) -> runs()),
@@ -415,10 +421,13 @@ public final class ApiServer {
             sc = new Scenario(sc.name(), sc.type(), sc.description(), requirement, sc.seed(), sc.fixtures());
         }
         String mode = text(b, "mode", "fixture");
-        if (mode.equals("auto")) mode = ClaudeProvider.credentialsPresent() ? "claude" : "fixture";
-        if (!Set.of("fixture", "claude", "hybrid").contains(mode)) throw new IllegalArgumentException("unknown mode " + mode);
-        if (!mode.equals("fixture") && !ClaudeProvider.credentialsPresent()) {
-            throw new IllegalArgumentException("live mode needs ANTHROPIC_API_KEY in the environment of 'sdlc serve'");
+        if (mode.equals("auto")) mode = ProviderCatalog.anyLive()
+                ? ProviderCatalog.PROVIDERS.stream().map(ProviderCatalog.Info::id).filter(ProviderCatalog::keyPresent).findFirst().orElseThrow()
+                : "fixture";
+        mode = ProviderCatalog.validateMode(mode);
+        if (!ProviderCatalog.keyPresent(mode)) {
+            throw new IllegalArgumentException("no API key for " + ProviderCatalog.providerOf(mode)
+                    + ": enter one in the console or set " + String.join(" / ", ProviderKeys.envVars(ProviderCatalog.providerOf(mode))));
         }
         String auto = text(b, "autoApprove", "none");
         if (!Set.of("none", "low", "medium", "high", "all").contains(auto)) throw new IllegalArgumentException("bad autoApprove " + auto);
@@ -427,6 +436,32 @@ public final class ApiServer {
         o.createRun(runId, sc, sc.seedDir(dir), home.resolve("runs").resolve(runId).resolve("workspace"), mode, auto);
         launch(runId, o);
         return Map.of("runId", runId);
+    }
+
+    /** Stores a key in memory after checking it with a read-only "list models" call. The key is never echoed back. */
+    private Map<String, Object> saveKey(String provider, JsonNode b) {
+        String key = text(b, "apiKey", null);
+        if (key == null || key.isBlank()) throw new IllegalArgumentException("apiKey is required");
+        boolean verify = !b.path("verify").isBoolean() || b.path("verify").asBoolean();
+        List<String> models = List.of();
+        if (verify) {
+            try {
+                models = ProviderCatalog.listModels(provider, key.strip());
+            } catch (LlmException e) {
+                throw new IllegalArgumentException("key check failed: " + e.getMessage());
+            }
+        }
+        ProviderKeys.set(provider, key);
+        return Map.of("ok", true, "verified", verify, "models", models);
+    }
+
+    private Map<String, Object> listModels(String provider) {
+        String key = ProviderKeys.get(provider).orElseThrow(() -> new IllegalArgumentException("no API key for " + provider));
+        try {
+            return Map.of("models", ProviderCatalog.listModels(provider, key));
+        } catch (LlmException e) {
+            throw new IllegalArgumentException(e.getMessage());
+        }
     }
 
     private Map<String, Object> decide(String runId, JsonNode b, boolean approve) {

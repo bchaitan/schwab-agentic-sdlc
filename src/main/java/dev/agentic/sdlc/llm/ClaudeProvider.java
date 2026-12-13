@@ -26,17 +26,20 @@ public final class ClaudeProvider implements LlmProvider {
 
     public ClaudeProvider(String model) {
         this.model = model;
-        this.client = AnthropicOkHttpClient.builder()
+        AnthropicOkHttpClient.Builder b = AnthropicOkHttpClient.builder()
                 .fromEnv()
                 .timeout(Duration.ofMinutes(10))
-                .maxRetries(2)
-                .build();
+                .maxRetries(2);
+        // a key entered in the web console (held in memory only) wins over the environment
+        if (ProviderKeys.source("claude") == ProviderKeys.Source.SESSION) {
+            b.apiKey(ProviderKeys.get("claude").orElseThrow());
+        }
+        this.client = b.build();
     }
 
     public static boolean credentialsPresent() {
-        String key = System.getenv("ANTHROPIC_API_KEY");
         String token = System.getenv("ANTHROPIC_AUTH_TOKEN");
-        return (key != null && !key.isBlank()) || (token != null && !token.isBlank());
+        return ProviderKeys.present("claude") || (token != null && !token.isBlank());
     }
 
     @Override

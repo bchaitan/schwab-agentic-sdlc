@@ -63,22 +63,34 @@ handoff explorer showing what each agent passes to the next, an animated live pi
 real run and approve, reject, clarify and amend from the browser), and a results view with metrics, decision lineage,
 approvals, audit-chain verification and the engineering report. Source in `ui/`; see the user guide, section 5a.
 
-### Live mode (Claude)
+### Live mode (any provider: Claude, OpenAI, Gemini)
+
+The agents are provider-agnostic: they talk to an `LlmGateway`, and each provider turns the same prompt and
+artifact record type into a typed result. In the web console, pick the provider under **Agents run on**, choose a
+model and paste the API key (checked with a free "list models" call, held in server memory only, never written
+to disk, logs or the run history). From the terminal, set the provider's environment variable:
 
 ```bash
-export ANTHROPIC_API_KEY=...       # never put the key in a file in this repo
+export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GEMINI_API_KEY; never put a key in a file in this repo
 ./sdlc run greenfield --mode claude --auto-approve medium
+./sdlc run greenfield --mode openai:gpt-6.2-sol          # provider:model picks a specific model
 ```
 
 | `--mode` | Providers (fallback chain) |
 |---|---|
 | `fixture` | reference replay of curated outputs (deterministic, no key, used by `demo.sh`) |
-| `claude` | Claude Opus 5.5 → Claude Sonnet 5.5 |
+| `claude[:model]` | Claude Opus 5.5 → Claude Sonnet 5.5 (Anthropic Java SDK, structured outputs) |
+| `openai[:model]` | GPT-6.3 Astra → GPT-6 Luna (Responses API over HTTPS, JSON mode + schema) |
+| `gemini[:model]` | Gemini 4 Argon → Gemini 3.8 Flash (Gemini API over HTTPS, JSON mode + schema) |
 | `hybrid` | Claude Opus 5.5 → reference replay |
-| `auto` (default) | `claude` if `ANTHROPIC_API_KEY` is set, else `fixture` |
+| `auto` (default) | first provider with a key set, else `fixture` |
 
-Every model call goes through structured outputs (the artifact records are the JSON schema), is logged with
-tokens and latency, and is labeled in the report as live or replay.
+Claude uses structured outputs (the artifact records are the JSON schema). OpenAI and Gemini get the same
+records as a generated JSON Schema with JSON output mode, and the reply is parsed and validated into the same
+record type, so agents, gates and approvals do not change. Refusals, safety stops, truncation, bad keys and
+rate limits are mapped to the same failure kinds for every provider. Every call is logged with provider, model,
+tokens and latency, and labeled in the report as live or replay. Model names change often: the console can list
+the models your key can use, and any model name can be typed in.
 
 A recorded live run of the greenfield scenario, including a policy-driven safe-stop and model refusals
 handled by fallback, rollback and escalation, is described in [docs/SCENARIOS.md](docs/SCENARIOS.md#live-run-against-claude)

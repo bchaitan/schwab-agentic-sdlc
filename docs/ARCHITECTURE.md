@@ -160,7 +160,7 @@ SUCCEEDED ─(upstream artifact hash changed)─► STALE ─► re-run (approva
 | Control | Mechanism |
 |---|---|
 | Bounded retries | `StageSpec.maxAttempts` (requirements/design/plan 2, implement 3, checkers 1); exponential backoff (250 ms → 4 s) on errors; each retry gets the error or gate report as feedback |
-| Fallback | `LlmGateway` provider chain: Claude Opus 5.5 → Claude Sonnet 5.5 (`--mode claude`), or Opus → reference replay (`--mode hybrid`). Refusals, truncation and API errors fall through to the next provider; every fallback is an audit event |
+| Fallback | `LlmGateway` provider chain per provider: Claude Opus 5.5 → Sonnet 5.5, GPT-6.3 Astra → GPT-6 Luna, Gemini 4 Argon → Gemini 3.8 Flash, or Opus → reference replay (`--mode hybrid`). Refusals, truncation and API errors fall through to the next provider; every fallback is an audit event |
 | Rollback | mutating stages run between a checkpoint commit and either a new commit or `git reset --hard`; used on gate failure, error, feedback loop, safe-stop, rejection and re-planning |
 | Safe-stop | `sdlc stop`, Ctrl-C (shutdown hook), wall-clock budget or LLM-call budget → stages stop at the next safe point (between tasks), roll back, become `HALTED`; `sdlc resume` continues |
 | Escalation | an exhausted budget marks the stage `FAILED` and the run waits for a human; `sdlc retry <run> <stage>` grants a fresh budget with an operator note |
@@ -264,3 +264,21 @@ The Angular UI (`ui/`, built into `src/main/resources/ui/`) derives the animatio
 `STAGE_OUTPUT` event becomes an artifact travelling along the graph edges to the dependent agents, `FEEDBACK_LOOP`
 travels back along the feedback edge, and approvals and clarifications open a decision panel. Recorded runs exported
 from the API are bundled as JSON, so the console can replay them without the backend.
+
+## Provider-agnostic LLM layer
+
+```
+agents ──> LlmGateway (budget, fallback chain, audit of every call)
+              ├─ ClaudeProvider   Anthropic Java SDK, structured outputs
+              ├─ OpenAiProvider   Responses API over HTTPS, JSON mode + generated JSON Schema
+              ├─ GeminiProvider   generateContent over HTTPS, JSON mode + generated JSON Schema
+              └─ FixtureProvider  reference replay
+```
+
+`ProviderCatalog` maps a run mode (`claude`, `openai:gpt-6.2-sol`, `gemini`, ...) to a chain of a primary and a
+fallback model. Every provider returns the same typed artifact record and maps refusals, safety stops,
+truncation, auth errors and rate limits to the same `LlmException` kinds, so the orchestrator, gates and
+approvals are unchanged. `ProviderKeys` holds keys entered in the web console in process memory only
+(never persisted, logged or returned by the API) and falls back to `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
+`GEMINI_API_KEY`. The console's key check is a read-only "list models" call. Adding a provider means one
+class implementing `LlmProvider` and one catalog entry.

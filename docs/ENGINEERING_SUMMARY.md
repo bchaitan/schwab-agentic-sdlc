@@ -95,7 +95,10 @@ Main trade-offs:
 
 * **Single process.** The scheduler uses a thread pool; no distributed workers, leases or multi-run concurrency
   limits.
-* **CLI approvals only.** No web UI, chat or ticketing integration; no approver authentication.
+* **No approver authentication.** Approvals come from the CLI or the local web console; no SSO, chat or ticketing integration.
+* **OpenAI and Gemini verified against API mocks only.** The providers are covered by unit tests and a browser run against a
+  local mock of each API; the full live runs so far used Claude. Prompts were written for Claude, so other models may
+  need prompt tuning, and they get the schema through JSON mode rather than strict structured outputs.
 * **Java-specific repo analysis.** `RepoMap` is regex-based; other languages need tree-sitter/LSP.
 * **Heuristic security scanning.** Not a substitute for SAST/SCA tools in CI.
 * **Replay fixtures are curated.** They are reference outputs written for reproducibility, not recordings of the

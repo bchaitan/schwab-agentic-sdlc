@@ -17,7 +17,7 @@ import { ApiService } from './core/api.service';
       </nav>
       <span class="grow"></span>
       <span class="conn" [class.up]="api.online()" [title]="api.online() ? 'Connected to ./sdlc serve' : 'Backend not running: recorded runs only'">
-        <i></i>{{ api.online() === null ? 'checking…' : api.online() ? 'backend connected' + (api.liveModeAvailable() ? ' · Claude ready' : '') : 'offline: recorded runs' }}
+        <i></i>{{ api.online() === null ? 'checking…' : api.online() ? 'backend connected' + (api.liveModeAvailable() ? ' · AI provider ready' : '') : 'offline: recorded runs' }}
       </span>
       <button class="theme" (click)="toggleTheme()" title="Toggle light/dark">{{ dark() ? '☀️' : '🌙' }}</button>
     </header>

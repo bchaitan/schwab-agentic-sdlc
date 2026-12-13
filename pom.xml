@@ -37,6 +37,17 @@
       <artifactId>anthropic-java</artifactId>
       <version>${anthropic.version}</version>
     </dependency>
+    <!-- JSON Schema of the artifact records, sent to non-Claude providers -->
+    <dependency>
+      <groupId>com.github.victools</groupId>
+      <artifactId>jsonschema-generator</artifactId>
+      <version>4.38.0</version>
+    </dependency>
+    <dependency>
+      <groupId>com.github.victools</groupId>
+      <artifactId>jsonschema-module-jackson</artifactId>
+      <version>4.38.0</version>
+    </dependency>
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>

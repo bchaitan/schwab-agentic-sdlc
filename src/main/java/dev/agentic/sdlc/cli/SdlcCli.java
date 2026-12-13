@@ -62,12 +62,11 @@ public final class SdlcCli implements Callable<Integer> {
     }
 
     public static List<LlmProvider> providers(String mode, Path fixtures) {
-        return switch (mode) {
-            case "fixture" -> List.of(new FixtureProvider(fixtures));
-            case "claude" -> List.of(new ClaudeProvider("claude-opus-5-5"), new ClaudeProvider("claude-sonnet-5-5"));
-            case "hybrid" -> List.of(new ClaudeProvider("claude-opus-5-5"), new FixtureProvider(fixtures));
-            default -> throw new ParameterException(new CommandLine(new SdlcCli()), "unknown mode " + mode);
-        };
+        try {
+            return ProviderCatalog.chain(ProviderCatalog.validateMode(mode), fixtures);
+        } catch (IllegalArgumentException e) {
+            throw new ParameterException(new CommandLine(new SdlcCli()), e.getMessage());
+        }
     }
 
     Orchestrator orchestrator(RunStore store, String runId, boolean interactive) {
@@ -131,7 +130,8 @@ public final class SdlcCli implements Callable<Integer> {
     static final class Run implements Callable<Integer> {
         @ParentCommand SdlcCli root;
         @Parameters(index = "0", description = "Scenario name (directory under scenarios/)") String scenario;
-        @Option(names = "--mode", defaultValue = "auto", description = "fixture | claude | hybrid | auto (claude if ANTHROPIC_API_KEY is set, else fixture)") String mode;
+        @Option(names = "--mode", defaultValue = "auto", description = "fixture | claude | openai | gemini | hybrid | auto. Add :model to pick a model, e.g. openai:gpt-6.2-sol. "
+                + "auto = first provider with a key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY), else fixture") String mode;
         @Option(names = "--auto-approve", defaultValue = "none", description = "none | low | medium | high | all  (risk ceiling for auto-approval; 'all' is for demos)") String autoApprove;
         @Option(names = {"-i", "--interactive"}, description = "Prompt for approvals in the terminal") boolean interactive;
         @Option(names = "--requirement", description = "Override the scenario's requirement text") String requirement;
@@ -140,7 +140,9 @@ public final class SdlcCli implements Callable<Integer> {
             Path dir = root.home().resolve("scenarios").resolve(scenario);
             Scenario sc = Scenario.load(dir);
             if (requirement != null) sc = new Scenario(sc.name(), sc.type(), sc.description(), requirement, sc.seed(), sc.fixtures());
-            String m = mode.equals("auto") ? (ClaudeProvider.credentialsPresent() ? "claude" : "fixture") : mode;
+            String m = mode.equals("auto")
+                    ? ProviderCatalog.PROVIDERS.stream().map(ProviderCatalog.Info::id).filter(ProviderCatalog::keyPresent).findFirst().orElse("fixture")
+                    : ProviderCatalog.validateMode(mode);
             try (RunStore store = root.store()) {
                 String runId = Orchestrator.newRunId(sc.name());
                 Path ws = root.home().resolve("runs").resolve(runId).resolve("workspace");

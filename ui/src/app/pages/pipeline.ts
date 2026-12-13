@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ApiService, RECORDED } from '../core/api.service';
+import { ApiService, ProviderInfo, RECORDED } from '../core/api.service';
 import { RecordedRun, RunDetail, RunEvent, Scenario, StageStatus } from '../core/models';
 import { Narration, applyEvent, effectsFor, narrate } from '../core/narrator';
 import { EDGES, STAGE_BY_NAME, stageLabel } from '../core/sdlc-meta';
@@ -49,10 +49,12 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
                   @for (s of scenarios(); track s.name) { <option [value]="s.name">{{ scenarioLabel(s.name) }}</option> }
                 </select>
               </label>
-              <label>Agents use
-                <select [(ngModel)]="form.mode">
+              <label>Agents run on
+                <select [ngModel]="form.mode" (ngModelChange)="pickProvider($event)">
                   <option value="fixture">Reference replay (fast, no API key)</option>
-                  <option value="claude" [disabled]="!api.liveModeAvailable()">Claude (live; needs ANTHROPIC_API_KEY)</option>
+                  @for (p of providers(); track p.id) {
+                    <option [value]="p.id">{{ p.label }}{{ p.keyConfigured ? ' ✓ key set' : ' (needs API key)' }}</option>
+                  }
                 </select>
               </label>
               <label>Auto-approve up to
@@ -65,6 +67,43 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
               </label>
               <button class="primary" (click)="startLive()" [disabled]="busyAction() || !canStart()">▶ Start run</button>
             </div>
+            @if (currentProvider(); as p) {
+              <div class="provpanel">
+                <div class="provrow">
+                  <label>Model
+                    <input [(ngModel)]="form.model" [attr.list]="'models-' + p.id" class="w240" />
+                    <datalist [id]="'models-' + p.id">
+                      @for (m of modelOptions(); track m) { <option [value]="m"></option> }
+                    </datalist>
+                  </label>
+                  <span class="muted small">Fallback if the model fails or declines: <code>{{ p.fallbackModel }}</code>.
+                    <button class="link" (click)="form.model = p.defaultModel">Use default ({{ p.defaultModel }})</button></span>
+                </div>
+                @if (p.keyConfigured && !replacingKey()) {
+                  <div class="provrow keyok">
+                    <span>✓ {{ p.vendor }} API key is set
+                      {{ p.keySource === 'SESSION' ? '(entered in this console session)' : '(from ' + p.envVars.join(' / ') + ' in the environment)' }}</span>
+                    <button class="link" (click)="replacingKey.set(true)">Use a different key</button>
+                    @if (p.keySource === 'SESSION') { <button class="link" (click)="forgetKey(p.id)">Forget this key</button> }
+                    <button class="link" (click)="loadModels(p.id)">List models this key can use</button>
+                  </div>
+                } @else {
+                  <div class="provrow">
+                    <label class="grow">{{ p.vendor }} API key
+                      <input type="password" autocomplete="off" [(ngModel)]="keyInput" [placeholder]="'Paste your ' + p.vendor + ' API key'" />
+                    </label>
+                    <label class="chk"><input type="checkbox" [(ngModel)]="skipCheck" /> Save without checking</label>
+                    <button class="primary" (click)="saveKey(p.id)" [disabled]="busyAction() || !keyInput.trim()">{{ skipCheck ? 'Save key' : 'Check and save key' }}</button>
+                    @if (replacingKey()) { <button (click)="replacingKey.set(false); keyInput = ''">Cancel</button> }
+                  </div>
+                  <p class="muted small">No key? <a [href]="p.keyUrl" target="_blank" rel="noopener">Create one at {{ p.vendor }}</a>.
+                    The key is checked with a free "list models" call, then held only in the memory of the console server on this computer.
+                    It is never written to disk, the run history, the audit log or the screen, and it is cleared when you stop <code>./sdlc serve</code>.
+                    You can also set <code>{{ p.envVars[0] }}</code> before starting the console.</p>
+                }
+                @if (keyMsg()) { <p class="small" [class.err]="keyMsg()!.startsWith('✗')">{{ keyMsg() }}</p> }
+              </div>
+            }
             <div class="reqpick">
               <div class="reqpick-title">Requirement for this run <span class="muted small">Check it, then use it as-is or define your own.</span></div>
               <div class="choices">
@@ -74,7 +113,7 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
                 </label>
                 <label class="choice" [class.on]="form.reqChoice === 'new'">
                   <input type="radio" name="reqChoice" value="new" [ngModel]="form.reqChoice" (ngModelChange)="chooseReq('new')" />
-                  <b>Define a new requirement</b><span>Write your own feature, change or fix. Needs Claude mode.</span>
+                  <b>Define a new requirement</b><span>Write your own feature, change or fix. Needs a live AI provider.</span>
                 </label>
               </div>
               @if (form.reqChoice === 'existing') {
@@ -95,8 +134,8 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
               }
             </div>
             @if (customized() && form.mode === 'fixture') {
-              <p class="warnmsg">Your own requirement needs <b>Claude</b>. Reference replay can only return the recorded URL-shortener outputs.
-                @if (!api.liveModeAvailable()) { To enable Claude, stop the console, run <code>export ANTHROPIC_API_KEY='…'</code>, then <code>./sdlc serve</code> again. }</p>
+              <p class="warnmsg">Your own requirement needs a live AI provider (Claude, OpenAI or Gemini). Reference replay can only return the recorded URL-shortener outputs.
+                Pick a provider under <b>Agents run on</b> and enter its API key.</p>
             }
             @if (customized() && form.mode !== 'fixture') {
               <p class="muted small">The agents target Java 17 / Spring Boot / Maven. "{{ scenarioLabel(form.scenario) }}" decides the starting code.
@@ -137,7 +176,7 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
               </div>
               <textarea rows="4" [(ngModel)]="changeText" [placeholder]="changeHow === 'append' ? 'Example: Short links must expire after 30 days.' : ''"></textarea>
               <p class="muted small">The orchestrator marks Requirements stale and re-runs only the stages whose inputs change.
-                @if (liveDetail()?.run?.mode === 'fixture') { In reference replay only the recorded amendment produces matching outputs; use Claude mode for any other change. }</p>
+                @if (liveDetail()?.run?.mode === 'fixture') { In reference replay only the recorded amendment produces matching outputs; use a live AI provider for any other change. }</p>
               <div class="row">
                 <button class="primary" (click)="submitChange()" [disabled]="busyAction() || !changeText.trim()">Apply change and re-plan</button>
                 <button (click)="changeOpen = false">Cancel</button>
@@ -302,6 +341,12 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
     .reqlabel textarea { width: 100%; font-weight: 400; }
     .link { background: none; border: 0; color: var(--accent); padding: 4px 0; margin-right: 16px; font-size: 13px; }
     .warnmsg { background: var(--warn-bg); border-left: 4px solid var(--warn); padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+    .provpanel { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line, #ddd); border-radius: 8px; }
+    .provrow { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 6px; }
+    .provrow label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+    .provrow .chk { flex-direction: row; align-items: center; }
+    .keyok { align-items: center; color: var(--ok, #1a7f37); }
+    .w240 { width: 240px; }
     .reqpick { margin-top: 14px; border-top: 1px solid var(--line, #ddd); padding-top: 12px; }
     .reqpick-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
     .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
@@ -393,7 +438,7 @@ export class Pipeline implements OnInit, OnDestroy {
   readonly liveDetail = signal<RunDetail | null>(null);
   readonly busyAction = signal(false);
   readonly error = signal<string | null>(null);
-  form = { scenario: 'brownfield', mode: 'fixture', autoApprove: 'none', requirement: '', reqChoice: 'existing' as 'existing' | 'new' };
+  form = { model: '', scenario: 'brownfield', mode: 'fixture', autoApprove: 'none', requirement: '', reqChoice: 'existing' as 'existing' | 'new' };
 
   // requirement as submitted, updated as the run progresses (clarifications, amendments)
   readonly reqText = signal('');
@@ -419,7 +464,7 @@ export class Pipeline implements OnInit, OnDestroy {
     const h = s ? this.latestHash()[s] : null;
     return h ? this.bodies()[h] ?? null : null;
   });
-  readonly selectedScenario = computed(() => this.scenarios().find((s) => s.name === this.form.scenario));
+  selectedScenario() { return this.scenarios().find((s) => s.name === this.form.scenario); }
   readonly suggestAmend = computed(() => {
     const r = this.liveDetail()?.run;
     return !!r && r.scenario === 'ambiguous' && r.mode === 'fixture' && r.requirementRev < 2;
@@ -430,6 +475,8 @@ export class Pipeline implements OnInit, OnDestroy {
     return !s || this.form.requirement.trim() !== s.requirement.trim();
   }
   canStart() {
+    const p = this.currentProvider();
+    if (p && (!p.keyConfigured || !this.form.model.trim())) return false;
     if (this.form.reqChoice === 'existing') return !!this.selectedScenario();
     if (!this.form.requirement.trim()) return false;
     return !(this.customized() && this.form.mode === 'fixture');
@@ -441,12 +488,73 @@ export class Pipeline implements OnInit, OnDestroy {
   chooseReq(c: 'existing' | 'new') {
     this.form.reqChoice = c;
     this.form.requirement = c === 'existing' ? this.selectedScenario()?.requirement ?? '' : '';
-    if (c === 'new' && this.api.liveModeAvailable()) this.form.mode = 'claude';
+    if (c === 'new' && this.form.mode === 'fixture') this.pickProvider(this.defaultLiveProvider());
   }
   editCopy() {
     this.form.reqChoice = 'new';
     this.form.requirement = this.selectedScenario()?.requirement ?? '';
-    if (this.api.liveModeAvailable()) this.form.mode = 'claude';
+    if (this.form.mode === 'fixture') this.pickProvider(this.defaultLiveProvider());
+  }
+  // ---- AI provider choice and API keys
+  readonly providers = signal<ProviderInfo[]>([]);
+  readonly providerModels = signal<Record<string, string[]>>({});
+  readonly replacingKey = signal(false);
+  readonly keyMsg = signal<string | null>(null);
+  keyInput = '';
+  skipCheck = false;
+  currentProvider() {
+    return this.providers().find((p) => p.id === this.form.mode) ?? null;
+  }
+  modelOptions() {
+    const p = this.currentProvider();
+    if (!p) return [];
+    return [...new Set([...p.suggestedModels, ...(this.providerModels()[p.id] ?? [])])];
+  }
+  defaultLiveProvider() {
+    return this.providers().find((p) => p.keyConfigured)?.id ?? 'claude';
+  }
+  pickProvider(id: string) {
+    this.form.mode = id;
+    this.keyMsg.set(null);
+    this.keyInput = '';
+    this.replacingKey.set(false);
+    const p = this.providers().find((x) => x.id === id);
+    if (p) this.form.model = p.defaultModel;
+  }
+  async refreshProviders() {
+    try { this.providers.set(await this.api.providers()); } catch { /* backend offline */ }
+    this.api.checkHealth();
+  }
+  async saveKey(id: string) {
+    this.busyAction.set(true);
+    this.keyMsg.set(this.skipCheck ? null : 'Checking the key…');
+    try {
+      const r = await this.api.saveKey(id, this.keyInput.trim(), !this.skipCheck);
+      this.keyInput = '';
+      this.replacingKey.set(false);
+      if (r.models?.length) this.providerModels.update((m) => ({ ...m, [id]: r.models }));
+      this.keyMsg.set(r.verified ? `✓ Key accepted. ${r.models.length} models available to it.` : '✓ Key saved (not checked).');
+      await this.refreshProviders();
+    } catch (e: any) {
+      this.keyMsg.set('✗ ' + (e?.error?.error ?? String(e?.message ?? e)));
+    } finally {
+      this.busyAction.set(false);
+    }
+  }
+  async forgetKey(id: string) {
+    await this.api.forgetKey(id);
+    this.keyMsg.set('Key removed from the console server.');
+    await this.refreshProviders();
+  }
+  async loadModels(id: string) {
+    this.keyMsg.set('Asking the provider for models…');
+    try {
+      const r = await this.api.providerModels(id);
+      this.providerModels.update((m) => ({ ...m, [id]: r.models }));
+      this.keyMsg.set(`${r.models.length} models available. Pick one in the Model box.`);
+    } catch (e: any) {
+      this.keyMsg.set('✗ ' + (e?.error?.error ?? String(e?.message ?? e)));
+    }
   }
   // change the requirement of an attached live run (dynamic re-plan)
   changeOpen = false;
@@ -507,6 +615,7 @@ export class Pipeline implements OnInit, OnDestroy {
     await this.api.checkHealth();
     if (this.api.online()) {
       this.api.scenarios().then((s) => { this.scenarios.set(s); this.pickScenario(this.form.scenario); }).catch(() => {});
+      this.refreshProviders();
     }
     const q = this.route.snapshot.queryParamMap;
     if (q.get('run') && this.api.online()) {
@@ -711,7 +820,8 @@ export class Pipeline implements OnInit, OnDestroy {
     this.error.set(null);
     this.busyAction.set(true);
     try {
-      const { runId } = await this.api.startRun({ scenario: this.form.scenario, mode: this.form.mode, autoApprove: this.form.autoApprove,
+      const mode = this.form.mode === 'fixture' ? 'fixture' : `${this.form.mode}:${this.form.model.trim()}`;
+      const { runId } = await this.api.startRun({ scenario: this.form.scenario, mode, autoApprove: this.form.autoApprove,
         requirement: this.customized() ? this.form.requirement.trim() : undefined });
       this.attachLive(runId);
     } catch (e: any) {
