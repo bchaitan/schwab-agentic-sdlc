@@ -494,7 +494,7 @@ public final class ApiServer {
      * @throws Exception if the report cannot be written or git cannot run
      */
     private Download download(String runId) throws Exception {
-        RunStore.RunRow run = store.requireRun(runId);
+        RunStore.RunRow run = store.run(runId).orElseThrow(() -> new NoSuchElementException("no such run: " + runId));
         Path runDir = home.resolve("runs").resolve(runId);
         Path reportFile = RunReport.write(store, graph, runId, runDir);
         Workspace ws = new Workspace(Path.of(run.workspace()));
