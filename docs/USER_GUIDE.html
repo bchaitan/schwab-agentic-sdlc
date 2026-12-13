@@ -601,7 +601,7 @@ workspace; repository analysis understands Java. Other stacks need changes (see 
       <td>Requirements re-derived with your answers</td></tr>
   <tr><td>Change the requirement mid-run</td><td><code>./sdlc amend &lt;run&gt; --append "…"</code> or <code>--requirement "…"</code></td>
       <td>Only affected stages re-plan; their approvals are voided</td></tr>
-  <tr><td>Switch to a stronger model (for example when the code is poor)</td><td>Console: <b>⇄ Switch model</b> under the run bar, at any time. CLI: <code>./sdlc model &lt;run&gt; claude:claude-opus-5-5</code></td>
+  <tr><td>Switch provider mid-run</td><td>Console: <b>⇄ Switch provider</b> under the run bar, at any time (the console picks providers only; each provider's models are fixed defaults). CLI: <code>./sdlc model &lt;run&gt; claude:claude-opus-5-5</code></td>
       <td>In the console the next model call uses it (a call in progress finishes first); from the CLI it applies on the next resume. Live runs only; the switch is logged as <code>MODEL_SWITCHED</code></td></tr>
   <tr><td>Stop safely</td><td><code>./sdlc stop &lt;run&gt; --reason "…"</code></td>
       <td>Running stages halt at the next safe point and roll back</td></tr>
@@ -692,7 +692,7 @@ impact_analysis, design, plan, implement, test, security_review, docs, release_r
   <tr><td>Model calls per run</td><td>300</td><td><code>SDLC_MAX_LLM_CALLS</code> environment variable</td></tr>
   <tr><td>Run wall-clock budget</td><td>180 min</td><td><code>SDLC_RUN_BUDGET_MINUTES</code> environment variable</td></tr>
   <tr><td>Software Engineer compiles and runs each task's tests before the next task (each task sees the code of the earlier tasks it builds on; fixing up to 2 rounds; each fix sees the real compiler errors and the files they point to, and edits to files the model was not shown are blocked)</td><td>on for live runs, off for replay</td><td><code>SDLC_TASK_CHECKS=on</code> or <code>off</code></td></tr>
-  <tr><td>Model for the Software Engineer stage on Claude runs (one call per task, most of the cost). Falls back to Opus 4.8 on a refusal. Switching model in the console overrides it for every stage</td><td>claude-sonnet-5-5</td><td><code>SDLC_IMPLEMENT_MODEL=&lt;model&gt;</code>, or <code>run</code> to use the run's own model</td></tr>
+  <tr><td>Model for the Software Engineer stage on Claude runs (one call per task, most of the cost). Falls back to Opus 4.8 on a refusal</td><td>claude-sonnet-5-5</td><td><code>SDLC_IMPLEMENT_MODEL=&lt;model&gt;</code>, or <code>run</code> to use the run's own model</td></tr>
   <tr><td>Thinking effort per task (thinking is billed as output)</td><td>low for LOW-risk tasks, medium otherwise</td><td><code>SDLC_IMPLEMENT_EFFORT=low|medium|high|default</code></td></tr>
   <tr><td>Thinking effort for a fix after a failed check</td><td>low</td><td><code>SDLC_FIX_EFFORT=low|medium|high|default</code></td></tr>
   <tr><td>Prompt caching (Claude): the instructions, design and acceptance criteria are sent as one system prompt, identical for every task and fix, and cached</td><td>on</td><td>always on with Spring AI; not used with <code>SDLC_LLM_CLIENT=direct</code></td></tr>

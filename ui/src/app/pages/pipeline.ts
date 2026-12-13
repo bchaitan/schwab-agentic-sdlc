@@ -70,14 +70,8 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
             @if (currentProvider(); as p) {
               <div class="provpanel">
                 <div class="provrow">
-                  <label>Model
-                    <input [(ngModel)]="form.model" [attr.list]="'models-' + p.id" class="w240" />
-                    <datalist [id]="'models-' + p.id">
-                      @for (m of modelOptions(); track m) { <option [value]="m"></option> }
-                    </datalist>
-                  </label>
-                  <span class="muted small">Fallback if the model fails or declines: <code>{{ p.fallbackModel }}</code>.
-                    <button class="link" (click)="form.model = p.defaultModel">Use default ({{ p.defaultModel }})</button></span>
+                  <span class="muted small">Models used: <code>{{ p.defaultModel }}</code>, falling back to <code>{{ p.fallbackModel }}</code>{{ p.id === 'claude' ? ' and claude-opus-4-8' : '' }} if a call fails or is declined.
+                    @if (p.id === 'claude') { The Software Engineer's tasks and fixes use <code>claude-sonnet-5-5</code>, falling back to <code>claude-opus-4-8</code>. }</span>
                 </div>
                 @if (p.keyConfigured && !replacingKey()) {
                   <div class="provrow keyok">
@@ -153,15 +147,13 @@ interface HumanStep { event: RunEvent; title: string; text: string; detail: stri
             </div>
             @if (liveDetail()?.run?.mode && liveDetail()?.run?.mode !== 'fixture' && liveDetail()?.run?.mode !== 'hybrid') {
               <div class="row switch">
-                <span>Model: <code>{{ liveDetail()?.run?.mode }}</code></span>
+                <span>Provider: <code>{{ liveDetail()?.run?.mode }}</code></span>
                 <span class="grow"></span>
-                <select [(ngModel)]="switchProvider" (ngModelChange)="switchModelName = providerDefault($event)" title="Provider">
+                <select [(ngModel)]="switchProvider" title="Provider">
                   @for (p of providers(); track p.id) { <option [value]="p.id" [disabled]="!p.keyConfigured">{{ p.label }}{{ p.keyConfigured ? '' : ' (no key)' }}</option> }
                 </select>
-                <input [(ngModel)]="switchModelName" list="switch-models" placeholder="model id" size="20" title="Model">
-                <datalist id="switch-models">@for (m of switchOptions(); track m) { <option [value]="m"></option> }</datalist>
-                <button (click)="switchLive()" [disabled]="!switchModelName.trim()"
-                        title="The next model call uses this model. A call already running finishes on the current one.">⇄ Switch model</button>
+                <button (click)="switchLive()"
+                        title="The next model call uses this provider's models. A call already running finishes first.">⇄ Switch provider</button>
               </div>
             }
           }
@@ -505,7 +497,7 @@ export class Pipeline implements OnInit, OnDestroy {
   }
   canStart() {
     const p = this.currentProvider();
-    if (p && (!p.keyConfigured || !this.form.model.trim())) return false;
+    if (p && !p.keyConfigured) return false;
     if (this.form.reqChoice === 'existing') return !!this.selectedScenario();
     if (!this.form.requirement.trim()) return false;
     return !(this.customized() && this.form.mode === 'fixture');
@@ -534,11 +526,6 @@ export class Pipeline implements OnInit, OnDestroy {
   currentProvider() {
     return this.providers().find((p) => p.id === this.form.mode) ?? null;
   }
-  modelOptions() {
-    const p = this.currentProvider();
-    if (!p) return [];
-    return [...new Set([...p.suggestedModels, ...(this.providerModels()[p.id] ?? [])])];
-  }
   defaultLiveProvider() {
     return this.providers().find((p) => p.keyConfigured)?.id ?? 'claude';
   }
@@ -548,7 +535,6 @@ export class Pipeline implements OnInit, OnDestroy {
     this.keyInput = '';
     this.replacingKey.set(false);
     const p = this.providers().find((x) => x.id === id);
-    if (p) this.form.model = p.defaultModel;
   }
   async refreshProviders() {
     try { this.providers.set(await this.api.providers()); } catch { /* backend offline */ }
@@ -851,7 +837,7 @@ export class Pipeline implements OnInit, OnDestroy {
     this.error.set(null);
     this.busyAction.set(true);
     try {
-      const mode = this.form.mode === 'fixture' ? 'fixture' : `${this.form.mode}:${this.form.model.trim()}`;
+      const mode = this.form.mode; // provider only: the server picks its default model and fallbacks
       const { runId } = await this.api.startRun({ scenario: this.form.scenario, mode, autoApprove: this.form.autoApprove,
         requirement: this.customized() ? this.form.requirement.trim() : undefined });
       this.attachLive(runId);
@@ -926,13 +912,7 @@ export class Pipeline implements OnInit, OnDestroy {
   resumeLive() { this.act(() => this.api.resume(this.liveRunId()!)); }
   stopLive() { this.act(() => this.api.stop(this.liveRunId()!)); }
   switchProvider = 'claude';
-  switchModelName = 'claude-opus-5-5';
-  providerDefault(id: string) { return this.providers().find((p) => p.id === id)?.defaultModel ?? ''; }
-  switchOptions() {
-    const p = this.providers().find((x) => x.id === this.switchProvider);
-    return p ? [...new Set([...p.suggestedModels, ...(this.providerModels()[p.id] ?? [])])] : [];
-  }
-  switchLive() { this.act(() => this.api.switchModel(this.liveRunId()!, `${this.switchProvider}:${this.switchModelName.trim()}`, this.approver || 'Presenter')); }
+  switchLive() { this.act(() => this.api.switchModel(this.liveRunId()!, this.switchProvider, this.approver || 'Presenter')); }
 
   // for templates
   protected readonly EDGES = EDGES;

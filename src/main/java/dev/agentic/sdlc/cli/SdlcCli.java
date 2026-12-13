@@ -87,21 +87,6 @@ public final class SdlcCli implements Callable<Integer> {
                 .withStageChains(ProviderCatalog.stageChains(ProviderCatalog.validateMode(mode)));
     }
 
-    /**
-     * The gateway for an existing run. Once an operator has switched the run's model, that model serves every
-     * stage, so the per-stage default (Sonnet for implementation) is not re-applied on resume.
-     *
-     * @param run      the run
-     * @param fixtures fixtures directory for replay
-     * @param store    run store
-     * @param maxCalls model-call budget
-     * @return the gateway
-     */
-    public static LlmGateway gateway(RunStore.RunRow run, Path fixtures, RunStore store, int maxCalls) {
-        boolean switched = store.events(run.id()).stream().anyMatch(e -> e.type().equals("MODEL_SWITCHED"));
-        return switched ? new LlmGateway(providers(run.mode(), fixtures), store, maxCalls)
-                : gateway(run.mode(), fixtures, store, maxCalls);
-    }
 
     /**
      * @param mode     run mode
@@ -128,7 +113,7 @@ public final class SdlcCli implements Callable<Integer> {
         Path fixtures = Scenario.load(home().resolve("scenarios").resolve(run.scenario()))
                 .fixturesDir(home().resolve("scenarios").resolve(run.scenario()));
         OrchestratorConfig cfg = OrchestratorConfig.defaults(home());
-        LlmGateway llm = gateway(run, fixtures, store, cfg.maxLlmCalls());
+        LlmGateway llm = gateway(run.mode(), fixtures, store, cfg.maxLlmCalls());
         return new Orchestrator(store, PipelineGraph.defaultSdlc(), agents(), cfg, llm, new ApprovalBroker(interactive),
                 System.out::println);
     }

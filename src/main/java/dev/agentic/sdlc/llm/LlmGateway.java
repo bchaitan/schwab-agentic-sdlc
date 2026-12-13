@@ -39,10 +39,11 @@ public final class LlmGateway {
      *
      * @param newChain providers in fallback order; must not be empty
      */
-    public void switchTo(List<LlmProvider> newChain) {
+    public LlmGateway switchTo(List<LlmProvider> newChain) {
         if (newChain.isEmpty()) throw new IllegalArgumentException("at least one provider required");
         this.chain = List.copyOf(newChain);
-        this.stageChains = Map.of(); // the operator's explicit choice applies to every stage
+        this.stageChains = Map.of(); // set the new provider's stage chains with withStageChains
+        return this;
     }
 
     /**
