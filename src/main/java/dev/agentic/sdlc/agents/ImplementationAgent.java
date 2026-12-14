@@ -203,6 +203,10 @@ public final class ImplementationAgent implements Agent {
             // the bug may be in code this task builds on (an earlier task's controller, DTO or config): show it too,
             // and allow the fix to change it
             related.addAll(contextFiles(task, planTasks, dedupePaths(related), ctx.workspace().listFiles(), ctx.workspace()::read));
+            // the application configuration is often where a fix belongs (time zone, datasource, properties)
+            for (String cfg : List.of("src/main/resources/application.yml", "src/main/resources/application.properties")) {
+                if (ctx.workspace().exists(cfg)) related.add(cfg);
+            }
             related = dedupePaths(related);
             String user = LlmAgents.section("FAILURES TO FIX (the build/test check after task " + task.id() + (round > 0 ? ", fix " + round : "") + ")",
                             "- " + String.join("\n- ", res.failures()))
@@ -210,6 +214,7 @@ public final class ImplementationAgent implements Agent {
                     + LlmAgents.section("TASK (what this code is meant to do)", Json.pretty(task))
                     + contractsSection(task, planTasks)
                     + LlmAgents.section("BUILD OUTPUT (last lines)", res.tail())
+                    + LlmAgents.section("TEST ENVIRONMENT", testEnvironment())
                     + LlmAgents.section("REMINDER", "Fix every failure under FAILURES TO FIX at its root cause, with the smallest change."
                             + " Keep every public method, field and constructor that other code uses.");
             LlmResult<ChangeSet> fix;
@@ -239,6 +244,20 @@ public final class ImplementationAgent implements Agent {
      * Runs the tests of tasks whose check still failed, once, after every task has been written. Their failures may
      * have been caused by a task that came later (or fixed by one), so this shows which failures are real before QA.
      */
+    /**
+     * Facts about the machine the tests run on that a model cannot see, chiefly the default time zone: a test that
+     * passes in UTC and fails here (a date one day off, a count split across two days) is a time-zone bug.
+     */
+    static String testEnvironment() {
+        return "The tests run on a JVM whose default time zone is " + java.time.ZoneId.systemDefault()
+                + " (Java " + System.getProperty("java.specification.version") + ")."
+                + " If dates or per-day counts are off by one day, timestamps are being converted through this zone:"
+                + " keep them in UTC: Instant fields and Instant query parameters (not LocalDateTime), and for JPA with"
+                + " TIMESTAMP columns both spring.jpa.properties.hibernate.jdbc.time_zone: UTC and"
+                + " spring.jpa.properties.hibernate.type.preferred_instant_jdbc_type: TIMESTAMP."
+                + " You may change the configuration file that sets this even if another task created it.";
+    }
+
     private void recheck(StageContext ctx, Map<String, Set<String>> failing) {
         if (!ctx.workspace().exists("pom.xml")) {
             ctx.event("TASK_CHECK", Map.of("task", String.join(",", failing.keySet()), "round", "recheck", "ok", false, "skipped", true,

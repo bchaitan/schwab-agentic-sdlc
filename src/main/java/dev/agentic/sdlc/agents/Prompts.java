@@ -103,6 +103,16 @@ final class Prompts {
             is produced. Do not add an earlier check for the same rule (such as @Size or @Pattern on the request DTO)
             that rejects the input first with a generic error; keep DTO annotations for rules that have no specific
             reason (for example @NotBlank). Write a test that asserts the documented reason for each such rule.
+            Time zones: the code and its tests must give the same results in any default time zone, because the
+            tests run on developers' machines (for example America/Denver), not in UTC. Keep timestamps as Instant in
+            UTC end to end. When JPA/Hibernate stores Instant fields in TIMESTAMP columns, the scaffolding
+            configuration (application.yml or application.properties) sets both
+            spring.jpa.properties.hibernate.jdbc.time_zone: UTC and
+            spring.jpa.properties.hibernate.type.preferred_instant_jdbc_type: TIMESTAMP (Hibernate 6 otherwise
+            writes Instant as a zoned value that H2 shifts into the JVM's zone). Bind query parameters as Instant,
+            never as a LocalDateTime made from an Instant (Hibernate shifts those by the JVM's zone). With plain
+            JDBC, bind and read timestamps with a UTC Calendar. Group "per day" in UTC, and never call
+            LocalDate.now(), LocalDateTime.now() or ZoneId.systemDefault() without an explicit ZoneOffset.UTC.
             SQL for H2 2.x: do not use reserved words such as DAY, MONTH, YEAR, VALUE, KEY, USER, ORDER, GROUP, ROW or
             NUMBER as table or column names (use e.g. click_day); keep schema.sql, the JPA mappings and native queries
             consistent with each other.
