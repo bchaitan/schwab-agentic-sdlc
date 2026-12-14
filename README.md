@@ -29,6 +29,15 @@ requirements ─┬─ impact_analysis ─┐
 
 Requirements: **Java 17+** and **git**. Maven is downloaded automatically by the wrapper.
 
+Optional, for live mode only (replay mode needs none of these):
+
+| Provider | What you need | Setup |
+|---|---|---|
+| Anthropic Claude | API key | `export ANTHROPIC_API_KEY=...` or paste it in the console |
+| OpenAI | API key | `export OPENAI_API_KEY=...` or paste it in the console |
+| Google Gemini | API key from [Google AI Studio](https://aistudio.google.com/apikey) | `export GEMINI_API_KEY=...` (or `GOOGLE_API_KEY`) or paste it in the console |
+| GitHub Copilot | A Copilot plan, Node.js 22+ and the Copilot CLI | `npm install -g @github/copilot`, run `copilot` once and type `/login`. No API key. Optional: `COPILOT_GITHUB_TOKEN`, or `COPILOT_CLI_PATH` if `copilot` is not on the PATH |
+
 ```bash
 ./sdlc --help                      # builds the orchestrator on first use
 ./demo.sh                          # runs all three scenarios end to end (replay mode, ~3-5 min first time)
@@ -123,7 +132,7 @@ src/main/java/dev/agentic/sdlc/
   engine/      Orchestrator (scheduler, retries, feedback edge, approvals, re-plan, safe-stop), Gates, ApprovalBroker
   agents/      LLM agents (requirements, impact, design, plan, implementation, docs), RepoMap,
                deterministic agents (test via Maven, security via policy engine, release checklist)
-  llm/         LlmGateway (fallback chain, budget, telemetry), SpringAiProvider (Spring AI ChatClient for Claude, OpenAI, Gemini), direct clients, FixtureProvider
+  llm/         LlmGateway (fallback chain, budget, telemetry), SpringAiProvider (Spring AI ChatClient for Claude, OpenAI, Gemini), CopilotProvider (Copilot SDK), direct clients, FixtureProvider
   policy/      PolicyEngine (security, compliance, change control), RiskAssessor
   store/       RunStore (SQLite: state, artifacts, decisions, approvals, hash-chained audit, LLM calls)
   workspace/   Workspace (git checkpoints, rollback, path sandbox)

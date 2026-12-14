@@ -171,7 +171,11 @@ graph</b>. Each stage has entry and exit gates, bounded retries and an audit rec
   <tr><td>Internet access</td><td>first run only</td><td>Downloading Maven and libraries (about 150 MB, cached in <code>~/.m2</code>)</td></tr>
   <tr><td>Maven</td><td><i>not needed</i></td><td>The included wrapper <code>./mvnw</code> downloads it</td></tr>
   <tr><td>curl</td><td>optional</td><td>Trying the generated web service (<a href="#service">section 8</a>)</td></tr>
-  <tr><td>Anthropic API key</td><td>optional</td><td>Live mode only</td></tr>
+  <tr><td>An AI provider</td><td>optional</td><td>Live mode only. One of: an Anthropic, OpenAI or Google Gemini API key
+    (<a href="https://aistudio.google.com/apikey">Gemini key from Google AI Studio</a>), or a GitHub Copilot plan with the Copilot CLI (next row)</td></tr>
+  <tr><td>Node.js + GitHub Copilot CLI</td><td>Node <b>22 or newer</b>; CLI 1.0.55 or newer</td><td>Live mode with GitHub Copilot only.
+    <code>npm install -g @github/copilot</code>, then run <code>copilot</code> once and type <code>/login</code>.
+    Check your plan at <a href="https://github.com/settings/copilot">github.com/settings/copilot</a>.</td></tr>
 </table>
 
 <div class="tabs">
