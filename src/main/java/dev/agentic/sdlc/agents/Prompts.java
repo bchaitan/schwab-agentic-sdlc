@@ -69,6 +69,9 @@ final class Prompts {
               with the shared beans other tasks inject (for example java.time.Clock, executors, clients). Every task
               that injects one of these depends on T1. No later task adds shared beans or configuration properties
               except through a task that owns that class.
+            - pom.xml: when the workspace has no pom.xml (a new project), T1's "files" must list pom.xml, and T1 must
+              have no dependencies, so the project can be compiled and tested from the first task on. When pom.xml
+              already exists, the first task that needs a new dependency owns it.
             - Order: domain and persistence, then services, then web controllers and filters, then integration
               tests that start the whole application.
             Put every task in the "tasks" array (a design like this typically needs 8 to 20 tasks); an empty tasks
@@ -89,6 +92,12 @@ final class Prompts {
             FROM OTHER TASKS lists the signatures the rest of the plan relies on: call other tasks' classes only
             through them (when the code itself is shown, it wins). Write only the files listed in the task's "files"
             plus new test files; do not create classes that another task owns.
+            Project scaffolding: when the task's files include pom.xml and pom.xml does not exist yet, you must create
+            it, complete and buildable: spring-boot-starter-parent (a current 3.x release), the java.version from the
+            design (17 if none), every starter the planned code uses (for example web, validation, jdbc or data-jpa,
+            actuator), the H2 driver at runtime scope when H2 is used, spring-boot-starter-test at test scope, and the
+            spring-boot-maven-plugin. Return the other scaffolding files of the task as well. A scaffolding task never
+            returns an empty file list: without pom.xml no task can be compiled or tested.
             SQL for H2 2.x: do not use reserved words such as DAY, MONTH, YEAR, VALUE, KEY, USER, ORDER, GROUP, ROW or
             NUMBER as table or column names (use e.g. click_day); keep schema.sql, the JPA mappings and native queries
             consistent with each other.

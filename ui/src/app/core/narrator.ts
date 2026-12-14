@@ -149,6 +149,9 @@ export function narrate(e: RunEvent): Narration {
           : `After writing task ${p.task}, the Software Engineer compiled the project and ran the task's tests (${names}): ${result}. ${p.round < 2 ? 'It fixes the task now, with the errors in hand, before starting the next one.' : 'It moves on; the QA Engineer\'s full test run will catch anything left.'}`,
         detail };
     }
+    case 'PLAN_ADJUSTED':
+      return { ...base, tone: 'info', title: `Plan adjusted: ${p.task} now creates ${p.added}`,
+        text: `${p.reason}, so the orchestrator added it to task ${p.task}. Without a build file no task could be compiled or tested.` };
     case 'TASK_FIXED':
       return { ...base, tone: 'info', title: `Task ${p.task} fixed (round ${p.round})`,
         text: `The Software Engineer rewrote task ${p.task} using the compiler and test errors${p.provider ? ` (served by ${p.provider})` : ''}. The check runs again.`,

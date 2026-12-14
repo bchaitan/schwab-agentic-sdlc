@@ -132,7 +132,32 @@ public final class LlmAgents {
             // an empty plan is treated like an invalid reply: logged with what the model returned, then the next model is tried
             LlmResult<Plan> r = ctx.llm().generate(ctx.request(Prompts.PLAN, user, null, 32000), Plan.class,
                     p -> p.tasks() == null || p.tasks().isEmpty() ? "plan has no tasks" : null);
-            return StageOutput.of(r.value(), r.value().decisions(), r.provider());
+            Plan plan = ensurePom(ctx, r.value());
+            return StageOutput.of(plan, plan.decisions(), r.provider());
+        }
+
+        /**
+         * A new project needs a build file before anything can compile or be tested. When the workspace has no
+         * pom.xml and no task owns one, pom.xml is added to the first task's files ({@code PLAN_ADJUSTED} event).
+         *
+         * @param ctx  stage context
+         * @param plan the planner's plan
+         * @return the plan, with pom.xml owned by the first task if it was missing
+         */
+        static Plan ensurePom(StageContext ctx, Plan plan) {
+            if (ctx.workspace().exists("pom.xml")) return plan;
+            boolean owned = plan.tasks().stream().anyMatch(t -> t.files() != null && t.files().contains("pom.xml"));
+            if (owned) return plan;
+            List<Task> tasks = new ArrayList<>(plan.tasks());
+            Task t1 = tasks.get(0);
+            List<String> files = new ArrayList<>();
+            files.add("pom.xml");
+            if (t1.files() != null) files.addAll(t1.files());
+            tasks.set(0, new Task(t1.id(), t1.title(), t1.description() + " Create pom.xml (the Maven build) first.", t1.dependsOn(),
+                    files, t1.acceptanceCriteria(), t1.risk(), t1.provides()));
+            ctx.event("PLAN_ADJUSTED", Map.of("task", t1.id(), "added", "pom.xml",
+                    "reason", "the workspace has no pom.xml and no task created one"));
+            return new Plan(tasks, plan.decisions());
         }
     }
 
