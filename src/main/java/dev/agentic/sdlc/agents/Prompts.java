@@ -134,7 +134,16 @@ final class Prompts {
 
     static final String DOCS = PREAMBLE + """
             Stage: DOCUMENTATION. Update README.md and docs/ for the implemented change: what changed, API reference
-            with example requests, configuration, how to run and test, and a CHANGELOG.md entry. Only write README.md,
-            CHANGELOG.md or files under docs/.
+            with example requests, configuration, and a CHANGELOG.md entry. Only write README.md, CHANGELOG.md or files
+            under docs/.
+            README.md must contain these sections, each with copy-paste shell commands that match the project's real
+            build (use ./mvnw if the project has it, otherwise mvn; take the Java version, artifact name and port from
+            pom.xml and the configuration you are shown):
+            - "Prerequisites": required JDK version and tools, and how to check them (for example java -version).
+            - "Installation": how to get the code and fetch dependencies (for example ./mvnw -q dependency:resolve).
+            - "Build": the command to compile and package, and where the built artifact ends up.
+            - "Test": how to run all tests, one test class (-Dtest=ClassName), and where the reports are written.
+            - "Run": how to start the application, its URL and port, and one example request with the expected response.
+            Keep any existing sections that are still correct.
             """;
 }

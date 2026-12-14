@@ -529,24 +529,7 @@ public final class ApiServer {
         String root = runId + "/";
         java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
         try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(buf)) {
-            zipEntry(zip, root + "README.txt", """
-                    Agentic SDLC run %s
-                    Scenario: %s · mode: %s · status: %s
-
-                    REPORT.md              engineering report (stages, decisions, approvals, metrics, model calls)
-                    UNDER-REVIEW-<stage>.md  (review downloads only) why approval is needed + the artifact under review
-                    code/                  the generated source code (workspace at its latest commit)
-                    artifacts/<stage>.md   latest output of each agent, as a readable document
-                    artifacts/json/        the same artifacts as machine-readable JSON
-                    artifacts/history/     every artifact version, named <stage>-<hash>.md (JSON under history/json/)
-                    decisions.json         every recorded decision with its rationale
-                    approvals.json         who approved or rejected what, and when
-                    llm-calls.json         every model call: provider, model, tokens, latency, outcome
-                    metrics.json           reliability metrics
-                    audit-log.json         this run's hash-chained audit events
-                    git-log.txt            commit history of the workspace (one commit per checkpoint)
-                    requirement.md         the final requirement, with clarification answers
-                    """.formatted(runId, run.scenario(), run.mode(), run.status()));
+            zipEntry(zip, root + "README.md", zipReadme(runId, run, ws));
             zipEntry(zip, root + "REPORT.md", Files.readString(reportFile));
             if (reviewStage != null) {
                 RunStore.StageRow row = store.stage(runId, reviewStage);
@@ -601,6 +584,75 @@ public final class ApiServer {
             }
         }
         return new Download(buf.toByteArray(), "application/zip", runId + (reviewStage == null ? "" : "-" + reviewStage + "-review") + ".zip");
+    }
+
+    /**
+     * The ZIP's top-level README.md: what each file is, and how to install, build, test and run the generated code.
+     * The commands follow the generated project: {@code ./mvnw} when it has the Maven wrapper, otherwise {@code mvn};
+     * the Java version comes from its pom.xml.
+     *
+     * @param runId run id
+     * @param run   the run
+     * @param ws    the run's workspace
+     * @return the README text
+     */
+    static String zipReadme(String runId, RunStore.RunRow run, Workspace ws) {
+        boolean hasPom = Files.isDirectory(ws.root()) && ws.exists("pom.xml");
+        String pom = hasPom ? ws.read("pom.xml") : "";
+        String mvn = Files.isDirectory(ws.root()) && ws.exists("mvnw") ? "./mvnw" : "mvn";
+        Matcher jv = Pattern.compile("<(?:java\\.version|maven\\.compiler\\.release|maven\\.compiler\\.source)>\\s*([0-9.]+)\\s*<").matcher(pom);
+        String java = jv.find() ? jv.group(1) : "17";
+        boolean boot = pom.contains("spring-boot-maven-plugin");
+        boolean ownReadme = Files.isDirectory(ws.root()) && ws.exists("README.md");
+        StringBuilder b = new StringBuilder();
+        b.append("# Agentic SDLC run ").append(runId).append("\n\n")
+         .append("| Scenario | Mode | Status |\n|---|---|---|\n| ").append(run.scenario()).append(" | ")
+         .append(run.mode()).append(" | ").append(run.status()).append(" |\n\n");
+        b.append("""
+                ## What is in this archive
+
+                | Path | Contents |
+                |---|---|
+                | `REPORT.md` | Engineering report: stages, decisions, approvals, metrics, model calls |
+                | `UNDER-REVIEW-<stage>.md` | (review downloads only) why approval is needed, and the artifact under review |
+                | `code/` | The generated source code (workspace at its latest commit) |
+                | `artifacts/<stage>.md` | Latest output of each agent, as a readable document |
+                | `artifacts/json/` | The same artifacts as machine-readable JSON |
+                | `artifacts/history/` | Every artifact version, named `<stage>-<hash>.md` (JSON under `history/json/`) |
+                | `decisions.json` | Every recorded decision with its rationale |
+                | `approvals.json` | Who approved or rejected what, and when |
+                | `llm-calls.json` | Every model call: provider, model, tokens, latency, outcome |
+                | `metrics.json` | Reliability metrics |
+                | `audit-log.json` | This run's hash-chained audit events |
+                | `git-log.txt` | Commit history of the workspace (one commit per checkpoint) |
+                | `requirement.md` | The final requirement, with clarification answers |
+
+                """);
+        if (!hasPom) {
+            b.append("## Using the code\n\nThis run produced no Maven project (`code/pom.xml` is missing), so there is nothing to build.\n");
+            return b.toString();
+        }
+        String wrapper = mvn.equals("./mvnw") ? "chmod +x mvnw        # the ZIP does not keep file permissions\n" : "";
+        b.append("## Prerequisites\n\n")
+         .append("- JDK ").append(java).append(" or newer. Check with `java -version`.\n")
+         .append(mvn.equals("./mvnw") ? "- Nothing else: the project includes the Maven wrapper (`mvnw`), which downloads Maven on first use.\n"
+                                       : "- Maven 3.9 or newer. Check with `mvn -v`.\n")
+         .append("- Internet access on the first build, to download dependencies.\n\n");
+        b.append("## Installation\n\nUnzip the archive, then fetch the dependencies:\n\n```bash\n")
+         .append("unzip ").append(runId).append(".zip\ncd ").append(runId).append("/code\n").append(wrapper)
+         .append(mvn).append(" -q dependency:resolve\n```\n\n");
+        b.append("## Build\n\nCompile and package (tests are skipped here; see Test):\n\n```bash\n")
+         .append(mvn).append(" -q package -DskipTests\n```\n\nThe packaged application is written to `target/*.jar`.\n\n");
+        b.append("## Test\n\n```bash\n")
+         .append(mvn).append(" test                       # all tests\n")
+         .append(mvn).append(" test -Dtest=SomeClassTest  # one test class\n```\n\n")
+         .append("Reports are written to `target/surefire-reports/`.\n\n");
+        b.append("## Run\n\n```bash\n")
+         .append(boot ? mvn + " spring-boot:run\n# or, after Build:\njava -jar target/*.jar\n" : "java -jar target/*.jar\n")
+         .append("```\n\n");
+        if (boot) b.append("The application listens on http://localhost:8080 unless `server.port` is set in `src/main/resources/application.*`.\n\n");
+        if (ownReadme) b.append("See `code/README.md` for the API reference, configuration and example requests.\n");
+        return b.toString();
     }
 
     /**
