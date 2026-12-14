@@ -105,8 +105,14 @@ public final class ImplementationAgent implements Agent {
                         + LlmAgents.section("TASK (what this code is meant to do; the other tasks' code is not being regenerated)", Json.pretty(task))
                         + LlmAgents.section("REMINDER", "Fix every failure under FAILURES TO FIX at its root cause, with the smallest change.");
             }
+            List<String> mustCreate = revising ? List.of() : dedupePaths(task.files() == null ? List.of() : task.files()).stream()
+                    .filter(f -> !ctx.workspace().exists(f)).toList();
+            // an empty reply for a task that still has files to create is a failed answer, not a finished task:
+            // the gateway rejects it and asks the next model (T1 returning nothing once left the run with no pom.xml)
             LlmResult<ChangeSet> r = ctx.llm().generate(ctx.request(revising ? fixSystem : system, user, task.id(), 32000)
-                    .withEffort(revising ? fixEffort() : taskEffort(task)), ChangeSet.class);
+                    .withEffort(revising ? fixEffort() : taskEffort(task)), ChangeSet.class,
+                    cs -> !mustCreate.isEmpty() && (cs.files() == null || cs.files().isEmpty())
+                            ? "task returned no files but must create " + String.join(", ", mustCreate) : null);
             List<String> shown = new ArrayList<>(files);
             shown.addAll(uses);
             r = onlySeenFiles(ctx, task, r, dedupePaths(shown));
@@ -151,8 +157,13 @@ public final class ImplementationAgent implements Agent {
      */
     private Set<String> checkAndFix(StageContext ctx, Task task, List<Task> planTasks, String system, ChangeSet first, List<FileChange> all,
                                     List<Decision> decisions, List<String> summaries, Set<String> providers) {
-        if (!ctx.workspace().exists("pom.xml")) return null;
         Set<String> testClasses = new LinkedHashSet<>(testClasses(first));
+        if (!ctx.workspace().exists("pom.xml")) {
+            // nothing can build yet: say so, and check this task again once every task is written
+            ctx.event("TASK_CHECK", Map.of("task", task.id(), "round", 0, "ok", false, "skipped", true, "notChecked", true,
+                    "summary", "not checked yet: there is no pom.xml in the workspace; the task's tests run after all tasks are written"));
+            return testClasses;
+        }
         for (int round = 0; ; round++) {
             ctx.checkpointSafeStop();
             MavenRunner.Result res;
@@ -223,6 +234,11 @@ public final class ImplementationAgent implements Agent {
      * have been caused by a task that came later (or fixed by one), so this shows which failures are real before QA.
      */
     private void recheck(StageContext ctx, Map<String, Set<String>> failing) {
+        if (!ctx.workspace().exists("pom.xml")) {
+            ctx.event("TASK_CHECK", Map.of("task", String.join(",", failing.keySet()), "round", "recheck", "ok", false, "skipped", true,
+                    "notChecked", true, "summary", "tests could not run: still no pom.xml after all tasks; the QA stage will send this back"));
+            return;
+        }
         for (Map.Entry<String, Set<String>> e : failing.entrySet()) {
             ctx.checkpointSafeStop();
             List<String> args = e.getValue().isEmpty() ? List.of("test-compile")

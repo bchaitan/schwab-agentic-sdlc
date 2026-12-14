@@ -131,6 +131,7 @@ export function narrate(e: RunEvent): Narration {
         text: p.ok ? `With every task written, task ${p.task}'s tests pass: its earlier failure came from code a later task wrote or fixed.`
           : `With every task written, task ${p.task}'s tests still fail. The QA Engineer will report it and only the tasks involved are redone.`,
         detail: [String(p.summary ?? '')] };
+      if (p.notChecked) return { ...base, tone: 'warn', title: `Task ${p.task}: tests not run yet`, text: String(p.summary ?? ''), detail: [] };
       if (p.skipped) return { ...base, tone: 'warn', title: `Task ${p.task}: no further fix`, text: String(p.summary ?? ''), detail: [] };
       return { ...base, tone: p.ok ? 'ok' : 'warn',
         title: p.ok ? `Task ${p.task} checked: build and tests pass` : `Task ${p.task} check failed${p.round ? ` (after fix ${p.round})` : ''}`,
