@@ -57,7 +57,32 @@ Key ideas:
 | Wrong interpretation of a vague request | Ambiguities classified BLOCKING / NON_BLOCKING; blocking ones pause the run; assumptions are recorded and resurfaced at release | – |
 | Stale approvals after changes | Approvals are tied to artifact hashes and voided when the subgraph is re-planned or re-implemented | – |
 | Tampering with history | Hash-chained audit log with verification command | Ship events to an append-only external store (WORM/S3 object lock) |
-| Provider outage or refusal | Fallback chain (Opus 5.5 → Sonnet 5.5 → Opus 4.8, or → replay), every fallback audited | Circuit breaker per provider |
+| Provider outage or refusal | Fallback chain per provider (Claude Opus 5.5 → Sonnet 5.5 → Opus 4.8; Gemini 4 Carbon → Neon → Hydrogen; Copilot built from the models the plan offers, with a backup from another vendor; or → replay), every fallback audited | Circuit breaker per provider |
+| Generated code depends on the machine (time zone, locale) | Developer rules require UTC end to end; fix prompts state the test machine's time zone; tests run on the developer's machine, not in UTC | Run the generated tests under a second time zone in the test gate |
+| A requirement is never built or tested | Planner links each task to requirement ids; `PLAN_TRACEABILITY` flags uncovered requirements before coding; `TRACEABILITY.md` marks each requirement verified, failing, not tested or not covered | Make an uncovered MUST requirement a blocking plan gate |
+
+### Failure scenarios and how the orchestrator responds
+
+Each row is a failure the pipeline is built to survive, how it is detected, what happens automatically, when a human
+is involved, and the audit event that records it. Most have occurred in real runs (noted in *italics*).
+
+| Failure | Detected by | Automatic response | Human involvement | Audit event |
+|---|---|---|---|---|
+| Model not available (retired model, model not on the Copilot plan, outage, quota) | Provider error mapped to `UNAVAILABLE` / `TRANSIENT` | Transient errors retried with backoff; then the next model in the chain | None unless every model fails | `LLM_CALL_FAILED`, `LLM_FALLBACK_USED` *(Gemini model retired; Copilot plan without Opus 5.5)* |
+| Model refuses or its reply is truncated | Stop reason / finish reason | Next model in the chain | None unless every model fails | `LLM_CALL_FAILED` |
+| Reply is not valid JSON, or fails a check (empty plan, empty scaffolding task) | Schema conversion and per-call checks | Reply rejected, next model tried | None | `LLM_OUTPUT_REJECTED` *(Sonnet 5.5 invalid JSON → GPT-6.1 Terra)* |
+| A developer task's code does not compile or its tests fail | Per-task check: compile and run that task's tests | Up to 2 fix rounds with the errors, the code and the test machine's time zone; final recheck after all tasks | Sees each result in the console and report | `TASK_CHECK`, `TASK_FIXED` *(T2 time-zone bug, T5/T8/T11 fixes)* |
+| Full test suite fails | `test` gate | Feedback loop: the failing tests are traced to tasks and only those are re-run (targeted retry); code rolled back first | After the attempt budget, the run waits for a human (`sdlc retry` with a note) | `GATE_FAILED`, `FEEDBACK_LOOP`, `TARGETED_RETRY`, `ROLLBACK` |
+| Policy violation (secret, injection, insecure RNG/TLS, disallowed dependency, protected path) | Policy engine / `security` gate | Sent back to implement with the findings; blocking findings stop release | HIGH-risk changes always need approval | `GATE_FAILED`, `INVALID_PATH_BLOCKED`, `UNSEEN_EDIT_BLOCKED` |
+| Agent edits a file it was not shown, or writes outside the workspace | Write-scope check | Edit dropped and logged | None | `UNSEEN_EDIT_BLOCKED`, `INVALID_PATH_BLOCKED` |
+| Ambiguous requirement | Requirements agent classifies ambiguities | BLOCKING pauses the run; NON_BLOCKING uses a recorded assumption | Answers the question (`sdlc clarify` / console) | `CLARIFICATION_REQUESTED`, `CLARIFICATION_ANSWERED` |
+| Requirement changes mid-run | `sdlc amend` / console Amend; artifact hash change | Downstream stages marked STALE, approvals voided, code rolled back, stale stages re-run | Re-approves the re-planned stages | `REQUIREMENT_AMENDED`, `REPLANNED`, `ROLLBACK` |
+| Reviewer rejects a stage | Approval decision | Stage re-runs with the reviewer's note; code rolled back | Gives the note | `APPROVAL_REJECTED`, `ROLLBACK` |
+| Runaway cost or time | Per-stage attempts, per-run LLM call budget, wall-clock budget | Safe-stop at the next safe point, rollback, stage `HALTED` | `sdlc resume` or `sdlc retry` | `BUDGET_EXCEEDED`, `STAGE_HALTED` |
+| Operator stops the run, or the process is killed | `sdlc stop`, Ctrl-C shutdown hook | Stops between tasks, rolls back the partial stage; state is in SQLite | `sdlc resume` continues from the last completed stage | `SAFE_STOP_REQUESTED`, `STAGE_HALTED`, `ROLLBACK` |
+| Operator wants a different model mid-run | Console "Switch provider" / `sdlc model` | Gateway swaps the chain atomically; the next call uses it | Chooses the provider | `MODEL_SWITCHED` |
+| Unexpected exception in a stage or the orchestrator | Exception handler | Stage marked failed, code rolled back, run waits | `sdlc retry` | `STAGE_ERROR`, `ORCHESTRATOR_ERROR` |
+| Audit history altered after the fact | Hash-chain verification (`sdlc audit`, console) | Reported as broken in every report | Investigates | — (verification result) |
 
 Main trade-offs:
 
@@ -75,7 +100,7 @@ Main trade-offs:
 
 | Layer | How it is validated |
 |---|---|
-| Control plane | 20 unit tests with fake agents (see README "Testing approach") |
+| Control plane | 58 unit tests: orchestrator with fake agents, gates, policy, provider chains (Claude, Gemini, Copilot), Copilot model matching, task checks, report and traceability (see README "Testing approach") |
 | Gates and policy | unit tests for each gate and rule family, including negative cases |
 | Generated service | its own test suite runs as the `test` gate on every attempt; reference outputs: 26 / 32 / 33 tests |
 | Governance | audit chain verification; approvals table in every report; demo shows pause/resume at every checkpoint |
@@ -88,6 +113,9 @@ Main trade-offs:
   for it.
 * Generated projects can download Maven dependencies (network access during the `test` stage).
 * H2 in PostgreSQL mode stands in for Postgres in the generated service.
+* Live runs need one provider: an Anthropic, OpenAI or Gemini API key, or a GitHub Copilot plan with the Copilot CLI
+  signed in. Model names and plan contents change; the console lists the models a key or plan offers.
+* "Verified" in `TRACEABILITY.md` means the linked tasks' automated tests pass, not that a human reviewed the requirement.
 * The brownfield seed and its bug (#42) were written for the exercise to have a realistic defect with a clear
   root cause (upsert on insert + weak random codes).
 

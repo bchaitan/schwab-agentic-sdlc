@@ -309,6 +309,8 @@ public final class RunReport {
             md.append('\n');
         }
 
+        failuresHandled(md, store, runId);
+
         // Validation
         md.append("### Validation\n\n");
         test.ifPresentOrElse(t -> md.append("- Tests (Maven): ").append(t.passed()).append(" passed, ").append(t.failed()).append(" failed, ")
@@ -454,6 +456,50 @@ public final class RunReport {
      * @param ratio 0.0 to 1.0
      * @return the ratio as a whole percentage
      */
+    /**
+     * The failure scenarios that actually happened in this run and how each was handled, counted from the audit log.
+     * The full catalogue of failure scenarios is in docs/ENGINEERING_SUMMARY.md.
+     */
+    private static void failuresHandled(StringBuilder md, RunStore store, String runId) {
+        Map<String, Integer> n = new HashMap<>();
+        int taskFails = 0;
+        Map<String, Boolean> lastOk = new HashMap<>();
+        for (RunStore.EventRow e : store.events(runId)) {
+            n.merge(e.type(), 1, Integer::sum);
+            if (e.type().equals("TASK_CHECK")) {
+                var p = Json.readTree(e.payload());
+                if (p.path("skipped").asBoolean() || p.path("notChecked").asBoolean() || !p.hasNonNull("task")) continue;
+                String t = p.get("task").asText();
+                if (!p.path("ok").asBoolean() && !lastOk.containsKey(t)) taskFails++;
+                lastOk.put(t, p.path("ok").asBoolean());
+            }
+        }
+        List<String[]> rows = new ArrayList<>();
+        java.util.function.BiConsumer<String, String> add = (count, text) -> { if (!count.startsWith("0 ")) rows.add(new String[]{count, text}); };
+        add.accept(n.getOrDefault("LLM_CALL_FAILED", 0) + " model call failure(s)", "refusal, truncation, invalid output or unavailable model; each went to the next model in the chain ("
+                + n.getOrDefault("LLM_FALLBACK_USED", 0) + " answered by a fallback model)");
+        add.accept(n.getOrDefault("LLM_OUTPUT_REJECTED", 0) + " rejected repl(ies)", "a reply failed a check (e.g. empty plan) and the next model was asked");
+        add.accept(taskFails + " developer task(s) failed their first test check", "fixed with the errors fed back; "
+                + lastOk.values().stream().filter(b -> !b).count() + " still failing at the end (see the tests table below)");
+        add.accept(n.getOrDefault("GATE_FAILED", 0) + " gate failure(s)", "sent back for a fix (" + n.getOrDefault("FEEDBACK_LOOP", 0) + " feedback loop(s), "
+                + n.getOrDefault("TARGETED_RETRY", 0) + " targeted to the failing tasks)");
+        add.accept(n.getOrDefault("ROLLBACK", 0) + " rollback(s)", "the workspace was reset to the last checkpoint before re-running");
+        add.accept(n.getOrDefault("UNSEEN_EDIT_BLOCKED", 0) + n.getOrDefault("INVALID_PATH_BLOCKED", 0) + " blocked edit(s)", "an agent tried to change a file it was not shown or outside its scope");
+        add.accept(n.getOrDefault("APPROVAL_REJECTED", 0) + " rejected approval(s)", "the stage re-ran with the reviewer's note");
+        add.accept(n.getOrDefault("REPLANNED", 0) + " re-plan(s)", "an upstream output changed; later stages were re-run and their approvals voided");
+        add.accept(n.getOrDefault("BUDGET_EXCEEDED", 0) + n.getOrDefault("SAFE_STOP_REQUESTED", 0) + " stop(s)", "budget or operator stop; halted at a safe point and rolled back");
+        add.accept(n.getOrDefault("STAGE_ERROR", 0) + n.getOrDefault("ORCHESTRATOR_ERROR", 0) + " unexpected error(s)", "stage marked failed and rolled back for a human retry");
+        add.accept(n.getOrDefault("MODEL_SWITCHED", 0) + " model switch(es)", "the operator moved the run to another provider");
+        md.append("### Failures handled in this run\n\n");
+        if (rows.isEmpty()) {
+            md.append("None: every model call, task check and gate passed first time.\n\n");
+        } else {
+            md.append("| What happened | How it was handled |\n|---|---|\n");
+            rows.forEach(r -> md.append("| ").append(r[0]).append(" | ").append(r[1]).append(" |\n"));
+            md.append("\nThe failure scenarios the orchestrator is built for are listed in `docs/ENGINEERING_SUMMARY.md`.\n\n");
+        }
+    }
+
     private static String pct(double ratio) {
         return Math.round(ratio * 100) + "%";
     }

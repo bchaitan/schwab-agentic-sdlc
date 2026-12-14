@@ -255,7 +255,7 @@ it. `--auto-approve all` exists for unattended demos and is recorded as `auto-ap
 ## 10. Known limitations
 
 * Single-process executor (thread pool); no distributed workers or leases.
-* Approvals via CLI only (no web UI, chat or ticketing integration).
+* Approvals via the CLI or the local web console (no SSO, chat or ticketing integration).
 * Repo analysis is Java-specific (regex-based `RepoMap`); other languages would need tree-sitter or LSP.
 * The policy engine is heuristic; production would add Semgrep/CodeQL, dependency (SCA) and licence scanning.
 * Replay fixtures are curated reference outputs, not recordings of the live model; live runs produce different
