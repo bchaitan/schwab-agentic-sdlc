@@ -115,6 +115,7 @@ class ProvidersTest {
         assertThatThrownBy(() -> ProviderCatalog.validateMode("mistral")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ProviderCatalog.validateMode("openai:bad model!")).isInstanceOf(IllegalArgumentException.class);
         assertThat(ProviderCatalog.describe().toString()).doesNotContain("test-openai-key");
+        assertThat(ProviderCatalog.describe()).extracting(m -> m.get("id")).containsExactly("claude", "gemini", "copilot");
     }
 
     @Test

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.stream.StreamSupport;
 
@@ -65,6 +66,20 @@ public final class ProviderCatalog {
             "claude", List.of("claude-sonnet-5-5", "claude-opus-4-8"),
             "gemini", List.of("gemini-4-neon", "gemini-4-carbon"),
             "copilot", List.of("claude-sonnet-5.5", "gpt-6.3-astra"));
+
+    /**
+     * Providers left out of the console's provider list because they have not been tested end to end. They still
+     * work from the command line ({@code run --mode openai}). {@code -Dsdlc.console.openai=on} shows OpenAI again.
+     */
+    static final Set<String> CONSOLE_HIDDEN = Set.of("openai");
+
+    /**
+     * @param id provider id
+     * @return whether the console offers this provider
+     */
+    static boolean inConsole(String id) {
+        return !CONSOLE_HIDDEN.contains(id) || "on".equals(System.getProperty("sdlc.console." + id));
+    }
 
     /** Not instantiable: static members only. */
     private ProviderCatalog() {}
@@ -269,6 +284,7 @@ public final class ProviderCatalog {
     public static List<Map<String, Object>> describe() {
         List<Map<String, Object>> out = new ArrayList<>();
         for (Info p : PROVIDERS) {
+            if (!inConsole(p.id())) continue;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", p.id());
             m.put("label", p.label());

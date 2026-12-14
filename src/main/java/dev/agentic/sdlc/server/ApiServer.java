@@ -952,7 +952,7 @@ public final class ApiServer {
         RunStore.RunRow run = store.requireRun(runId);
         if (!ProviderCatalog.isLive(run.mode())) throw new IllegalArgumentException("a replay run cannot switch model; start a live run instead");
         String mode = ProviderCatalog.validateMode(required(b, "mode"));
-        if (!ProviderCatalog.isLive(mode)) throw new IllegalArgumentException("switch to a live provider (claude, openai or gemini)");
+        if (!ProviderCatalog.isLive(mode)) throw new IllegalArgumentException("switch to a live provider (claude, gemini or copilot)");
         if (!ProviderCatalog.keyPresent(mode)) {
             throw new IllegalArgumentException("no API key for " + ProviderCatalog.providerOf(mode)
                     + ": enter one in the console or set " + String.join(" / ", ProviderKeys.envVars(ProviderCatalog.providerOf(mode))));

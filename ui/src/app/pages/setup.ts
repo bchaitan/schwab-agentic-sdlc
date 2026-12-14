@@ -49,7 +49,7 @@ interface Step { title: string; why: string; cmds: string[]; expect?: string; no
         <tr><td>Approve / reject a checkpoint</td><td><code>./sdlc approve &lt;run&gt; plan --by Name</code> · <code>./sdlc reject &lt;run&gt; implement --by Name --note "…"</code></td></tr>
         <tr><td>Answer a question / change the requirement</td><td><code>./sdlc clarify &lt;run&gt; AMB-1="…"</code> · <code>./sdlc amend &lt;run&gt; --append "…"</code></td></tr>
         <tr><td>Inspect</td><td><code>./sdlc status &lt;run&gt;</code> · <code>lineage</code> · <code>audit --verify-only</code> · <code>metrics</code></td></tr>
-        <tr><td>Live mode (Claude, OpenAI, Gemini or GitHub Copilot)</td><td>Enter the key in the console, or <code>export ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY</code> before <code>./sdlc serve</code>. Copilot: install the Copilot CLI and sign in. CLI: <code>run … --mode claude | openai | gemini | copilot[:model]</code></td></tr>
+        <tr><td>Live mode (Claude, Gemini or GitHub Copilot)</td><td>Enter the key in the console, or <code>export ANTHROPIC_API_KEY / GEMINI_API_KEY</code> before <code>./sdlc serve</code>. Copilot: install the Copilot CLI and sign in. CLI: <code>run … --mode claude | gemini | copilot[:model]</code></td></tr>
       </table>
       <p class="muted small">Full details: <code>docs/USER_GUIDE.html</code> in the project.</p>
     </section>
@@ -107,8 +107,8 @@ export class Setup {
         cmds: ['./demo.sh'], expect: 'runs: 3 · completed: 3 (100%) · retries: 1 · rollbacks: 1 · feedback loops: 1 · re-plans: 1\naudit chain: intact' },
       { title: 'Start the web console', why: 'Starts the REST API and this UI on your machine. Leave the terminal open while you present.',
         cmds: ['./sdlc serve'], expect: 'Agentic SDLC console: http://localhost:8090/', notes: ['Open http://localhost:8090 in Chrome, Safari or Edge.', 'Use --port 9000 if 8090 is taken.', 'Without the backend, the console still replays the recorded runs.'] },
-      { title: 'Optional: live mode with an AI provider', why: 'Agents call a real model (Anthropic Claude, OpenAI GPT, Google Gemini or GitHub Copilot) instead of replaying reference outputs. Runs take 30–60 minutes and use API credits, so recorded runs are better for a short meeting.',
-        cmds: ["# either enter the key in the console, or before starting it:\nexport ANTHROPIC_API_KEY='…'   # or OPENAI_API_KEY / GEMINI_API_KEY\n# GitHub Copilot: npm install -g @github/copilot, then run copilot and /login\n./sdlc serve"], notes: ['In the console: Live pipeline → Run it live → Agents run on → pick a provider, choose a model, paste the API key.', 'A key entered in the console is held in memory only and cleared when the console stops.', 'Never put a key in a file inside the repository.'] },
+      { title: 'Optional: live mode with an AI provider', why: 'Agents call a real model (Anthropic Claude, Google Gemini or GitHub Copilot) instead of replaying reference outputs. Runs take 30–60 minutes and use API credits, so recorded runs are better for a short meeting.',
+        cmds: ["# either enter the key in the console, or before starting it:\nexport ANTHROPIC_API_KEY='…'   # or GEMINI_API_KEY\n# GitHub Copilot: npm install -g @github/copilot, then run copilot and /login\n./sdlc serve"], notes: ['In the console: Live pipeline → Run it live → Agents run on → pick a provider, choose a model, paste the API key.', 'A key entered in the console is held in memory only and cleared when the console stops.', 'Never put a key in a file inside the repository.'] },
     ] as Step[];
   };
 

@@ -34,7 +34,7 @@ Optional, for live mode only (replay mode needs none of these):
 | Provider | What you need | Setup |
 |---|---|---|
 | Anthropic Claude | API key | `export ANTHROPIC_API_KEY=...` or paste it in the console |
-| OpenAI | API key | `export OPENAI_API_KEY=...` or paste it in the console |
+| OpenAI | API key | Command line only (`export OPENAI_API_KEY=...`, `--mode openai`). Hidden from the console because it has not been tested live; `-Dsdlc.console.openai=on` shows it |
 | Google Gemini | API key from [Google AI Studio](https://aistudio.google.com/apikey) | `export GEMINI_API_KEY=...` (or `GOOGLE_API_KEY`) or paste it in the console |
 | GitHub Copilot | A Copilot plan, Node.js 22+ and the Copilot CLI | `npm install -g @github/copilot`, run `copilot` once and type `/login`. No API key. Optional: `COPILOT_GITHUB_TOKEN`, or `COPILOT_CLI_PATH` if `copilot` is not on the PATH |
 

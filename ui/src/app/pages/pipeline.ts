@@ -149,7 +149,7 @@ const LIVE_RUN_KEY = 'sdlc.liveRun';
               }
             </div>
             @if (customized() && form.mode === 'fixture') {
-              <p class="warnmsg">Your own requirement needs a live AI provider (Claude, OpenAI, Gemini or GitHub Copilot). Reference replay can only return the recorded URL-shortener outputs.
+              <p class="warnmsg">Your own requirement needs a live AI provider (Claude, Gemini or GitHub Copilot). Reference replay can only return the recorded URL-shortener outputs.
                 Pick a provider under <b>Agents run on</b> and enter its API key.</p>
             }
             @if (customized() && form.mode !== 'fixture') {
