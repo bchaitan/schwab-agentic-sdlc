@@ -112,7 +112,9 @@ Main trade-offs:
 * The target stack for generated code is Java 17 / Spring Boot 3 / Maven; the repo map and policy rules are tuned
   for it.
 * Generated projects can download Maven dependencies (network access during the `test` stage).
-* H2 in PostgreSQL mode stands in for Postgres in the generated service.
+* Generated services use embedded H2 for development and tests and MySQL 8 in production (a `prod` profile with
+  the connection in environment variables, Flyway migrations in SQL that runs on both). The recorded replay outputs
+  predate this and use H2 only. The MySQL path was checked against a MySQL-compatible server (MariaDB), not MySQL 8 itself.
 * Live runs need one provider: an Anthropic, OpenAI or Gemini API key, or a GitHub Copilot plan with the Copilot CLI
   signed in. Model names and plan contents change; the console lists the models a key or plan offers.
 * "Verified" in `TRACEABILITY.md` means the linked tasks' automated tests pass, not that a human reviewed the requirement.

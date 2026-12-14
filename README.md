@@ -57,6 +57,8 @@ Each run produces:
 
 * `runs/<run-id>/workspace/`: the generated code as a git repo with **one commit per stage**
   (`git log` and `git diff` to review; run it with `./mvnw -f runs/<run-id>/workspace/pom.xml spring-boot:run`)
+* Generated services run on embedded H2 for development and tests and on MySQL 8 in production (`SPRING_PROFILES_ACTIVE=prod`
+  with `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`; Flyway migrations); each generated README and ZIP explains both.
 * `runs/<run-id>/TRACEABILITY.md`: requirements traceability matrix (requirement → tasks → tests → result, with gaps).
 * `runs/<run-id>/REPORT.md`: requirements, decomposition, design decisions, diff, test and policy results,
   approvals, decision lineage, timeline and reliability metrics

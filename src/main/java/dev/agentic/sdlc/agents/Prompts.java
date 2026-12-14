@@ -50,6 +50,9 @@ final class Prompts {
             repository, config), REST endpoints, data model, key decisions (ADR style) and risks. Prefer the smallest
             design that meets the requirements and keeps the code testable. For brownfield work, extend the existing
             structure rather than replacing it.
+            Persistence for a new service: MySQL 8 in production, an embedded H2 database (in MySQL mode) for local
+            development and tests, and the schema managed by Flyway migrations, so the same SQL runs on both. For
+            brownfield work, keep the existing database and schema mechanism unless the requirements change them.
             """;
 
     static final String PLAN = PREAMBLE + """
@@ -68,13 +71,18 @@ final class Prompts {
               task's class depends on that task; it does not list or rewrite that file. Shared test helpers belong to
               the first task that needs them.
             - Scaffolding first: T1 creates the build file (pom.xml), the @SpringBootApplication class, application
-              properties/yaml, every @ConfigurationProperties class (and its registration), and a @Configuration class
+              properties/yaml (the default dev configuration on H2 and the "prod" profile for MySQL, see DATABASES
+              in the developer rules: application.yml and application-prod.yml, or the .properties equivalents), every @ConfigurationProperties class (and its registration), and a @Configuration class
               with the shared beans other tasks inject (for example java.time.Clock, executors, clients). Every task
               that injects one of these depends on T1. No later task adds shared beans or configuration properties
               except through a task that owns that class.
             - pom.xml: when the workspace has no pom.xml (a new project), T1's "files" must list pom.xml, and T1 must
               have no dependencies, so the project can be compiled and tested from the first task on. When pom.xml
               already exists, the first task that needs a new dependency owns it.
+            - Database schema: in a new project, the persistence task owns the Flyway migration
+              src/main/resources/db/migration/V1__init.sql (no schema.sql). In an existing project, the task that
+              changes the schema adds the next migration (V2__..., never editing an applied one), or edits schema.sql
+              if that is what the project uses.
             - Order: domain and persistence, then services, then web controllers and filters, then integration
               tests that start the whole application.
             Put every task in the "tasks" array (a design like this typically needs 8 to 20 tasks); an empty tasks
@@ -116,9 +124,30 @@ final class Prompts {
             never as a LocalDateTime made from an Instant (Hibernate shifts those by the JVM's zone). With plain
             JDBC, bind and read timestamps with a UTC Calendar. Group "per day" in UTC, and never call
             LocalDate.now(), LocalDateTime.now() or ZoneId.systemDefault() without an explicit ZoneOffset.UTC.
-            SQL for H2 2.x: do not use reserved words such as DAY, MONTH, YEAR, VALUE, KEY, USER, ORDER, GROUP, ROW or
-            NUMBER as table or column names (use e.g. click_day); keep schema.sql, the JPA mappings and native queries
-            consistent with each other.
+            DATABASES (new projects; an existing project keeps its database and schema mechanism unless the task says
+            otherwise): the application runs on an embedded H2 database by default, for development and tests, and
+            on MySQL 8 in production through a "prod" Spring profile.
+            - pom.xml: com.h2database:h2 and com.mysql:mysql-connector-j, both at runtime scope, and
+              org.flywaydb:flyway-core and org.flywaydb:flyway-mysql (versions from the Spring Boot parent).
+            - Default configuration (application.yml or application.properties): spring.datasource.url
+              jdbc:h2:file:./data/<app-name>;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH with
+              username sa and an empty password; spring.flyway.enabled: true; spring.sql.init.mode: never; with JPA,
+              spring.jpa.hibernate.ddl-auto: validate (Flyway creates the schema, Hibernate only checks it).
+            - Production profile (application-prod.yml or application-prod.properties): spring.datasource.url
+              ${DB_URL}, spring.datasource.username ${DB_USERNAME}, spring.datasource.password ${DB_PASSWORD}, with no
+              default values, and spring.datasource.driver-class-name com.mysql.cj.jdbc.Driver. No credentials in any
+              file.
+            - Test configuration: an in-memory H2 URL with the same MODE=MySQL;DATABASE_TO_LOWER=TRUE options; tests
+              never need an external database.
+            - Schema: Flyway migrations in src/main/resources/db/migration (V1__init.sql, then V2__..., never edit an
+              applied one), in SQL that runs unchanged on both MySQL 8 and H2: BIGINT AUTO_INCREMENT PRIMARY KEY,
+              VARCHAR(n) with a length, TIMESTAMP(6) for UTC instants, BOOLEAN, named CONSTRAINT ... UNIQUE and
+              FOREIGN KEY; CREATE INDEX name ON table (columns) without IF NOT EXISTS; no IDENTITY, no TIMESTAMP WITH
+              TIME ZONE, no CREATE TABLE IF NOT EXISTS, and no functions that only one of the two databases has. In
+              native queries, use only SQL both accept (for example CAST(col AS DATE) for the day of a timestamp).
+            SQL names: do not use reserved words such as DAY, MONTH, YEAR, VALUE, KEY, USER, ORDER, GROUP, ROW, RANK
+            or NUMBER as table or column names (use e.g. click_day); keep the migrations (or schema.sql), the JPA
+            mappings and native queries consistent with each other.
             Before you finish, check Spring bean wiring (a missing bean compiles but fails at startup):
             - For every constructor parameter (and @Autowired/@Value field) of each @Component, @Service, @Repository,
               @Controller, @RestController or @Configuration class you write or change, confirm a bean of that type
@@ -171,6 +200,13 @@ final class Prompts {
             - "Build": the command to compile and package, and where the built artifact ends up.
             - "Test": how to run all tests, one test class (-Dtest=ClassName), and where the reports are written.
             - "Run": how to start the application, its URL and port, and one example request with the expected response.
+            - "Database": the local development database (embedded H2: where its file is and how to reset it) and
+              "Production database (MySQL)": the commands to create the database and user (CREATE DATABASE, CREATE
+              USER, GRANT), the environment variables to set (DB_URL with an example such as
+              jdbc:mysql://localhost:3306/<name>?connectionTimeZone=UTC, DB_USERNAME, DB_PASSWORD), how to start
+              with SPRING_PROFILES_ACTIVE=prod, that Flyway creates and migrates the schema on start-up, and how to
+              add a migration. Describe only what the configuration you are shown actually contains; if the project
+              uses another database or schema mechanism, document that instead.
             Keep any existing sections that are still correct.
             Document error responses (status codes, reason codes, limits) as the code you are shown produces them; when
             the code and the design disagree, describe the code and note the difference in the summary.

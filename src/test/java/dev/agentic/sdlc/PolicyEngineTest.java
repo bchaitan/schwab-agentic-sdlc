@@ -52,4 +52,34 @@ class PolicyEngineTest {
                 .extracting(Finding::rule).containsExactly("CC-PROTECTED-PATH");
         assertThat(policy.changeControl(List.of("src/A.java"), 101, 100)).extracting(Finding::rule).containsExactly("CC-CHANGE-SIZE");
     }
+
+    @Test
+    void productionDatabaseDriversAndFlywayAreAllowlisted() throws Exception {
+        String pom = String.join("\n",
+                "<dependency><groupId>com.mysql</groupId><artifactId>mysql-connector-j</artifactId></dependency>",
+                "<dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>",
+                "<dependency><groupId>org.flywaydb</groupId><artifactId>flyway-mysql</artifactId></dependency>",
+                "<dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></dependency>",
+                "<dependency><groupId>com.oracle.database.jdbc</groupId><artifactId>ojdbc11</artifactId></dependency>");
+        // only the database the change-control list has not approved is flagged
+        assertThat(scan("pom.xml", pom)).extracting(Finding::message)
+                .containsExactly("dependency 'ojdbc11' is not on the approved allowlist");
+    }
+
+    @Test
+    void zipReadmeExplainsDevAndProductionDatabase() throws Exception {
+        String pom = "<parent><artifactId>spring-boot-starter-parent</artifactId></parent><artifactId>url-shortener</artifactId>"
+                + "<dependency><artifactId>h2</artifactId></dependency><dependency><artifactId>mysql-connector-j</artifactId></dependency>"
+                + "<dependency><artifactId>flyway-core</artifactId></dependency>";
+        Files.createDirectories(dir.resolve("src/main/resources"));
+        Files.writeString(dir.resolve("src/main/resources/application-prod.yml"), "spring.datasource.url: ${DB_URL}");
+        String md = dev.agentic.sdlc.server.ApiServer.databaseSection(new Workspace(dir), pom, "./mvnw");
+        assertThat(md).contains("embedded H2", "CREATE DATABASE url_shortener", "export DB_URL='jdbc:mysql://localhost:3306/url_shortener",
+                "SPRING_PROFILES_ACTIVE=prod", "Flyway creates the tables");
+        // a project without the MySQL driver or a prod profile gets the how-to instead of commands
+        Files.delete(dir.resolve("src/main/resources/application-prod.yml"));
+        assertThat(dev.agentic.sdlc.server.ApiServer.databaseSection(new Workspace(dir),
+                "<dependency><artifactId>h2</artifactId></dependency>", "mvn")).contains("No production database profile was generated");
+        assertThat(dev.agentic.sdlc.server.ApiServer.databaseSection(new Workspace(dir), "<artifactId>x</artifactId>", "mvn")).isEmpty();
+    }
 }

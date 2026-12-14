@@ -235,6 +235,14 @@ it. `--auto-approve all` exists for unattended demos and is recorded as `auto-ap
   PostgreSQL mode (swap via `SHORTENER_DB_URL`), SecureRandom base62 codes with insert-only collision retry,
   URL safety validation (scheme allowlist, private/loopback/link-local hosts, credentials, self-links), per-IP token
   bucket on creation, RFC 9457 problem details, `X-Request-Id` propagation.
+* **Database**: live runs of new services build for MySQL 8 in production and embedded H2 for development and tests
+  (the design, planning and developer rules require it): H2 in MySQL mode by default, a `prod` Spring profile that
+  reads `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` from the environment, `mysql-connector-j` at runtime scope, and the
+  schema as Flyway migrations (`db/migration/V1__init.sql`, ...) in SQL that runs on both. The generated README has a
+  "Production database (MySQL)" section, and the ZIP README adds the commands. The MySQL, PostgreSQL and Flyway
+  artifacts are on the dependency allowlist; any other database driver needs human approval. The recipe was checked
+  on a generated service: its repository tests pass on H2 and on a MySQL-compatible server (MariaDB 10.11) through
+  the `prod` profile. The recorded replay outputs predate this and use H2 with `schema.sql`.
 
 ---
 

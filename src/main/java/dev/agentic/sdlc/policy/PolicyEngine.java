@@ -52,7 +52,9 @@ public final class PolicyEngine {
     public static final Set<String> DEPENDENCY_ALLOWLIST = Set.of(
             "spring-boot-starter-web", "spring-boot-starter-validation", "spring-boot-starter-actuator",
             "spring-boot-starter-jdbc", "spring-boot-starter-test", "spring-boot-starter-data-jpa",
-            "h2", "jackson-databind", "junit-jupiter", "assertj-core", "mockito-core", "micrometer-core");
+            "h2", "jackson-databind", "junit-jupiter", "assertj-core", "mockito-core", "micrometer-core",
+            // production databases and schema migrations: MySQL (the default for production), PostgreSQL, Flyway
+            "mysql-connector-j", "postgresql", "flyway-core", "flyway-mysql", "flyway-database-postgresql");
 
     private static final Pattern DEP_ARTIFACT = Pattern.compile(
             "<dependency>\\s*<groupId>[^<]+</groupId>\\s*<artifactId>([^<]+)</artifactId>", Pattern.DOTALL);

@@ -188,6 +188,23 @@ public final class LlmAgents {
         public String stage() { return PipelineGraph.DOCS; }
 
         /**
+         * The files the README's build, run and database sections must match: pom.xml, the main application
+         * configuration files (every profile), and the names of the schema migrations.
+         */
+        static String configuration(StageContext ctx) {
+            StringBuilder b = new StringBuilder();
+            List<String> files = ctx.workspace().listFiles();
+            for (String f : files) {
+                boolean config = f.equals("pom.xml")
+                        || (f.startsWith("src/main/resources/application") && (f.endsWith(".yml") || f.endsWith(".yaml") || f.endsWith(".properties")));
+                if (config) b.append("--- ").append(f).append('\n').append(ctx.workspace().read(f)).append("\n\n");
+            }
+            List<String> schema = files.stream().filter(f -> f.startsWith("src/main/resources/db/migration/") || f.endsWith("schema.sql")).toList();
+            b.append("Schema files: ").append(schema.isEmpty() ? "(none)" : String.join(", ", schema)).append('\n');
+            return b.toString();
+        }
+
+        /**
          * Generates the documentation and writes it to the workspace within {@link #WRITE_SCOPE}.
          *
          * @param ctx stage context
@@ -201,6 +218,7 @@ public final class LlmAgents {
             String user = section("REQUIREMENTS", Json.pretty(spec)) + section("DESIGN", Json.pretty(design))
                     + section("IMPLEMENTATION SUMMARY", impl.summary() + "\nFiles: "
                         + impl.files().stream().map(FileChange::path).toList())
+                    + section("CONFIGURATION (build file, application configuration and schema migrations, as built)", configuration(ctx))
                     + section("CURRENT README.md", existing) + feedbackSection(ctx);
             LlmResult<ChangeSet> r = ctx.llm().generate(ctx.request(Prompts.DOCS, user, null, 32000), ChangeSet.class);
             ctx.checkpointSafeStop();

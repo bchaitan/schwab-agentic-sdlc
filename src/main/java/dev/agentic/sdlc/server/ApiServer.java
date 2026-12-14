@@ -656,7 +656,53 @@ public final class ApiServer {
          .append(boot ? mvn + " spring-boot:run\n# or, after Build:\njava -jar target/*.jar\n" : "java -jar target/*.jar\n")
          .append("```\n\n");
         if (boot) b.append("The application listens on http://localhost:8080 unless `server.port` is set in `src/main/resources/application.*`.\n\n");
+        b.append(databaseSection(ws, pom, mvn));
         if (ownReadme) b.append("See `code/README.md` for the API reference, configuration and example requests.\n");
+        return b.toString();
+    }
+
+    /**
+     * The database part of the ZIP README: what the generated code uses for development, and how to run it on MySQL
+     * when it has a "prod" profile and the MySQL driver.
+     *
+     * @param ws  workspace
+     * @param pom pom.xml content
+     * @param mvn Maven command
+     * @return the Markdown section, or "" when the project uses no database
+     */
+    public static String databaseSection(Workspace ws, String pom, String mvn) {
+        boolean h2 = pom.contains("<artifactId>h2</artifactId>");
+        boolean mysql = pom.contains("<artifactId>mysql-connector-j</artifactId>");
+        boolean flyway = pom.contains("<artifactId>flyway-core</artifactId>");
+        boolean prod = Files.isDirectory(ws.root()) && (ws.exists("src/main/resources/application-prod.yml")
+                || ws.exists("src/main/resources/application-prod.yaml") || ws.exists("src/main/resources/application-prod.properties"));
+        if (!h2 && !mysql) return "";
+        // database name: the project's artifactId (after the parent block), made SQL-safe
+        Matcher art = Pattern.compile("</parent>.*?<artifactId>([^<]+)</artifactId>", Pattern.DOTALL).matcher(pom);
+        String db = (art.find() ? art.group(1) : "app").replaceAll("[^A-Za-z0-9_]", "_").toLowerCase(java.util.Locale.ROOT);
+        StringBuilder b = new StringBuilder("## Database\n\n");
+        if (h2) b.append("For development and tests the application uses an embedded H2 database: nothing to install. ")
+                .append("Its data is kept under `data/` in the project folder (delete that folder to start empty).\n\n");
+        if (mysql && prod) {
+            b.append("### Production database (MySQL 8)\n\nCreate the database and a user (as a MySQL administrator):\n\n```sql\n")
+             .append("CREATE DATABASE ").append(db).append(" CHARACTER SET utf8mb4;\n")
+             .append("CREATE USER '").append(db).append("'@'%' IDENTIFIED BY 'choose-a-password';\n")
+             .append("GRANT ALL PRIVILEGES ON ").append(db).append(".* TO '").append(db).append("'@'%';\n```\n\n")
+             .append("Then start the application with the `prod` profile and the connection settings in environment variables ")
+             .append("(never in a file):\n\n```bash\n")
+             .append("export DB_URL='jdbc:mysql://localhost:3306/").append(db).append("?connectionTimeZone=UTC'\n")
+             .append("export DB_USERNAME=").append(db).append("\nexport DB_PASSWORD='choose-a-password'\n")
+             .append("SPRING_PROFILES_ACTIVE=prod java -jar target/*.jar\n")
+             .append("# or: SPRING_PROFILES_ACTIVE=prod ").append(mvn).append(" spring-boot:run\n```\n\n")
+             .append(flyway ? "Flyway creates the tables on the first start and applies new migrations "
+                     + "(`src/main/resources/db/migration/V<n>__<name>.sql`) on later starts.\n\n" : "")
+             .append("Any database name works; `code/README.md` documents the project's own settings.\n\n");
+        } else if (mysql || prod) {
+            b.append("A production database profile is configured; see `code/README.md` and `src/main/resources/application-prod.*`.\n\n");
+        } else {
+            b.append("No production database profile was generated: to use MySQL, add `com.mysql:mysql-connector-j` and a ")
+             .append("`prod` profile with `spring.datasource.url/username/password` taken from environment variables.\n\n");
+        }
         return b.toString();
     }
 
