@@ -32,9 +32,6 @@ public final class ProviderCatalog {
     public record Info(String id, String label, String vendor, String defaultModel, String fallbackModel,
                        List<String> suggestedModels, List<String> envVars, String keyUrl) {}
 
-    /** Third model in the Claude chain, tried only after the primary and fallback models both decline or fail. */
-    public static final String CLAUDE_LAST_RESORT = "claude-opus-4-8";
-
     public static final List<Info> PROVIDERS = List.of(
             new Info("claude", "Anthropic Claude", "Anthropic", "claude-opus-5-5", "claude-sonnet-5-5",
                     List.of("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"),
@@ -42,9 +39,31 @@ public final class ProviderCatalog {
             new Info("openai", "OpenAI GPT", "OpenAI", "gpt-6.3-astra", "gpt-6-luna",
                     List.of("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"),
                     ProviderKeys.envVars("openai"), "https://platform.openai.com/api-keys"),
-            new Info("gemini", "Google Gemini", "Google", "gemini-4-argon", "gemini-3.8-flash",
-                    List.of("gemini-4-argon", "gemini-3.8-flash"),
-                    ProviderKeys.envVars("gemini"), "https://aistudio.google.com/apikey"));
+            new Info("gemini", "Google Gemini", "Google", "gemini-4-carbon", "gemini-4-neon",
+                    List.of("gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen"),
+                    ProviderKeys.envVars("gemini"), "https://aistudio.google.com/apikey"),
+            new Info("copilot", "GitHub Copilot", "GitHub", "claude-opus-5.5", "gpt-6.3-astra",
+                    List.of("claude-opus-5.5", "gpt-6.3-astra", "claude-sonnet-5.5", "gemini-4-carbon"),
+                    ProviderKeys.envVars("copilot"), "https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli"));
+
+    /**
+     * Last model in each provider's chain, tried only after the primary and fallback models both decline or fail.
+     * Gemini's is its cheapest current model; Copilot's is a model from another vendor, so a refusal or outage of one
+     * vendor does not stop the run.
+     */
+    static final Map<String, String> LAST_RESORT = Map.of(
+            "claude", "claude-opus-4-8",
+            "gemini", "gemini-4-hydrogen",
+            "copilot", "claude-sonnet-5.5");
+
+    /**
+     * Implementation-stage chain per provider (one call per task, the bulk of a run's tokens): a faster, cheaper model
+     * that handles the code tasks, then the provider's strongest model.
+     */
+    static final Map<String, List<String>> IMPLEMENT_MODELS = Map.of(
+            "claude", List.of("claude-sonnet-5-5", "claude-opus-4-8"),
+            "gemini", List.of("gemini-4-neon", "gemini-4-carbon"),
+            "copilot", List.of("claude-sonnet-5.5", "gpt-6.3-astra"));
 
     /** Not instantiable: static members only. */
     private ProviderCatalog() {}
@@ -97,6 +116,7 @@ public final class ProviderCatalog {
         String p = providerOf(mode);
         if (p.equals("fixture")) return true;
         if (p.equals("claude") || p.equals("hybrid")) return ClaudeProvider.credentialsPresent();
+        if (p.equals("copilot")) return CopilotProvider.available();
         return ProviderKeys.present(p);
     }
 
@@ -115,30 +135,29 @@ public final class ProviderCatalog {
         String primary = i < 0 ? info.defaultModel() : mode.substring(i + 1);
         List<String> models = new ArrayList<>(List.of(primary));
         if (!info.fallbackModel().equals(primary)) models.add(info.fallbackModel());
-        // last resort for Claude: a previous-generation model, used only when both newer models decline the same request
-        if (p.equals("claude") && !models.contains(CLAUDE_LAST_RESORT)) models.add(CLAUDE_LAST_RESORT);
+        // last resort: used only when both models above decline or fail the same request
+        String last = LAST_RESORT.get(p);
+        if (last != null && !models.contains(last)) models.add(last);
         return models.stream().map(m -> create(p, m)).toList();
     }
 
-    /** Default model for the implementation stage of a Claude run: half the price of Opus, and it handles the code tasks. */
-    public static final String CLAUDE_IMPLEMENT_MODEL = "claude-sonnet-5-5";
-
     /**
-     * Stage-specific chains for a run mode. A Claude run sends the implementation stage (one call per task, the bulk of
-     * the cost) to {@link #CLAUDE_IMPLEMENT_MODEL}, falling back to {@link #CLAUDE_LAST_RESORT} on a refusal.
+     * Stage-specific chains for a run mode. Claude, Gemini and Copilot runs send the implementation stage (one call per
+     * task, the bulk of the cost) to the models in {@link #IMPLEMENT_MODELS}.
      * {@code SDLC_IMPLEMENT_MODEL=<model>} picks another model; {@code SDLC_IMPLEMENT_MODEL=run} uses the run's own chain.
      *
      * @param mode run mode
-     * @return stage name to provider chain; empty for replay, hybrid and non-Claude runs
+     * @return stage name to provider chain; empty for replay, hybrid and OpenAI runs
      */
     public static Map<String, List<LlmProvider>> stageChains(String mode) {
-        if (!providerOf(mode).equals("claude")) return Map.of();
+        String p = providerOf(mode);
+        List<String> defaults = IMPLEMENT_MODELS.get(p);
+        if (defaults == null) return Map.of();
         String m = System.getProperty("sdlc.implement.model", System.getenv("SDLC_IMPLEMENT_MODEL"));
         if (m != null && m.strip().equalsIgnoreCase("run")) return Map.of();
-        String model = m == null || m.isBlank() ? CLAUDE_IMPLEMENT_MODEL : m.strip();
-        List<String> models = new ArrayList<>(List.of(model));
-        if (!models.contains(CLAUDE_LAST_RESORT)) models.add(CLAUDE_LAST_RESORT);
-        return Map.of("implement", models.stream().map(x -> create("claude", x)).toList());
+        List<String> models = new ArrayList<>(m == null || m.isBlank() ? defaults : List.of(m.strip()));
+        for (String d : defaults) if (!models.contains(d)) models.add(d);
+        return Map.of("implement", models.stream().map(x -> create(p, x)).toList());
     }
 
     /**
@@ -148,6 +167,8 @@ public final class ProviderCatalog {
      *         {@code SDLC_LLM_CLIENT=direct} (or {@code -Dsdlc.llm.client=direct})
      */
     static LlmProvider create(String provider, String model) {
+        // Copilot has no HTTP API key: it is reached through the Copilot SDK and the local Copilot CLI
+        if (provider.equals("copilot")) return new CopilotProvider(model);
         // model calls go through Spring AI; SDLC_LLM_CLIENT=direct switches back to the vendor SDK / REST clients
         if (!"direct".equalsIgnoreCase(System.getProperty("sdlc.llm.client", System.getenv("SDLC_LLM_CLIENT")))) {
             return new SpringAiProvider(provider, model);
@@ -180,6 +201,17 @@ public final class ProviderCatalog {
                                 .anyMatch(x -> x.asText().equals("generateContent")))
                         .map(m -> m.path("name").asText().replaceFirst("^models/", ""))
                         .filter(m -> m.startsWith("gemini")).toList();
+            }
+            case "copilot" -> {
+                if (key.isBlank()) yield CopilotProvider.listModels();
+                // the token has to be in place to be tried; a token that fails the check is not kept
+                ProviderKeys.set("copilot", key);
+                try {
+                    yield CopilotProvider.listModels();
+                } catch (RuntimeException e) {
+                    ProviderKeys.forget("copilot");
+                    throw e;
+                }
             }
             default -> throw new IllegalArgumentException("unknown provider " + provider);
         };
@@ -216,6 +248,10 @@ public final class ProviderCatalog {
             m.put("suggestedModels", p.suggestedModels());
             m.put("envVars", p.envVars());
             m.put("keyUrl", p.keyUrl());
+            m.put("lastResortModel", LAST_RESORT.get(p.id()));
+            m.put("implementModels", IMPLEMENT_MODELS.getOrDefault(p.id(), List.of()));
+            // Copilot signs in through the Copilot CLI; a GitHub token is optional
+            m.put("credential", p.id().equals("copilot") ? "cli" : "apiKey");
             m.put("keyConfigured", keyPresent(p.id()));
             m.put("keySource", p.id().equals("claude") && ProviderKeys.source("claude") == ProviderKeys.Source.NONE
                     && ClaudeProvider.credentialsPresent() ? "ENVIRONMENT" : ProviderKeys.source(p.id()).name());

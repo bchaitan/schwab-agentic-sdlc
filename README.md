@@ -63,7 +63,7 @@ handoff explorer showing what each agent passes to the next, an animated live pi
 real run and approve, reject, clarify and amend from the browser), and a results view with metrics, decision lineage,
 approvals, audit-chain verification and the engineering report. Source in `ui/`; see the user guide, section 5a.
 
-### Live mode (any provider: Claude, OpenAI, Gemini)
+### Live mode (any provider: Claude, OpenAI, Gemini, GitHub Copilot)
 
 The agents are provider-agnostic: they talk to an `LlmGateway`, and each provider turns the same prompt and
 artifact record type into a typed result. In the web console, pick the provider under **Agents run on**, choose a
@@ -72,6 +72,8 @@ to disk, logs or the run history). From the terminal, set the provider's environ
 
 ```bash
 export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GEMINI_API_KEY; never put a key in a file in this repo
+# GitHub Copilot needs no API key: install the Copilot CLI (npm install -g @github/copilot), run `copilot`, /login
+./sdlc run greenfield --mode copilot --auto-approve medium
 ./sdlc run greenfield --mode claude --auto-approve medium
 ./sdlc run greenfield --mode openai:gpt-6.2-sol          # provider:model picks a specific model
 ```
@@ -81,9 +83,10 @@ export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GEMINI_API_KEY; never put a
 | `fixture` | reference replay of curated outputs (deterministic, no key, used by `demo.sh`) |
 | `claude[:model]` | Claude Opus 5.5 → Claude Sonnet 5.5 → Claude Opus 4.8 (Spring AI Anthropic) |
 | `openai[:model]` | GPT-6.3 Astra → GPT-6 Luna (Spring AI OpenAI) |
-| `gemini[:model]` | Gemini 4 Argon → Gemini 3.8 Flash (Spring AI Google GenAI) |
+| `gemini[:model]` | Gemini 4 Carbon → Gemini 4 Neon → Gemini 4 Hydrogen (Spring AI Google GenAI, up to 65k output tokens, thinking level set from each stage's effort) |
+| `copilot[:model]` | Through your GitHub Copilot subscription: Claude Opus 5.5 → GPT-6.3 Astra → Claude Sonnet 5.5 (Copilot SDK for Java driving the Copilot CLI, tools turned off) |
 | `hybrid` | Claude Opus 5.5 → reference replay |
-| `auto` (default) | first provider with a key set, else `fixture` |
+| `auto` (default) | first provider with a key set (Copilot counts when its CLI is installed), else `fixture` |
 
 Model calls go through **Spring AI 2.1** (`ChatClient` over Spring AI's Anthropic, OpenAI and Google GenAI chat
 models). Each artifact record is turned into a JSON Schema and set as the model's native structured-output schema,

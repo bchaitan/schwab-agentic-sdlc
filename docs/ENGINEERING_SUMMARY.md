@@ -96,9 +96,10 @@ Main trade-offs:
 * **Single process.** The scheduler uses a thread pool; no distributed workers, leases or multi-run concurrency
   limits.
 * **No approver authentication.** Approvals come from the CLI or the local web console; no SSO, chat or ticketing integration.
-* **OpenAI and Gemini verified against API mocks only.** The providers are covered by unit tests and a browser run against a
-  local mock of each API; the full live runs so far used Claude. Prompts were written for Claude, so other models may
-  need prompt tuning.
+* **OpenAI, Gemini and GitHub Copilot not yet run end to end live.** The providers are covered by unit tests (OpenAI and
+  Gemini also by a browser run against a local API mock; Copilot by a start-up check against the real Copilot CLI); the
+  full live runs so far used Claude. Every provider gets the same prompts, the same JSON Schema for each artifact and
+  the same output checks, and a reply that fails a check moves to the next model in the chain.
 * **Java-specific repo analysis.** `RepoMap` is regex-based; other languages need tree-sitter/LSP.
 * **Heuristic security scanning.** Not a substitute for SAST/SCA tools in CI.
 * **Replay fixtures are curated.** They are reference outputs written for reproducibility, not recordings of the

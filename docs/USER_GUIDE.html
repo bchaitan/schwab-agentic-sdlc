@@ -523,14 +523,16 @@ aliases (<code>"customAlias"</code> field, 409 if taken) and expiry (<code>"expi
 Ambiguous adds <code>/api/v1/ops/reliability</code> (buffered and dropped click counts).</div>
 
 <!-- ================================================================== -->
-<h2 id="live">9. Live mode with an AI provider (Claude, OpenAI or Gemini)</h2>
+<h2 id="live">9. Live mode with an AI provider (Claude, OpenAI, Gemini or GitHub Copilot)</h2>
 <p>The agents are provider-agnostic. Each provider turns the same prompt and artifact type into the same typed result,
 so gates, approvals, rollback and the audit trail work the same whichever model you use. The easiest way is the web console
 (<b>Live pipeline → Run it live → Agents run on</b>, then paste the key). From the terminal:</p>
 <ol class="steps">
   <li><b>Get an API key</b> from the provider: <a href="https://console.anthropic.com/settings/keys">Anthropic</a>,
     <a href="https://platform.openai.com/api-keys">OpenAI</a> or <a href="https://aistudio.google.com/apikey">Google AI Studio</a>.
-    API usage is billed to that account.</li>
+    API usage is billed to that account. <b>GitHub Copilot</b> needs no API key: install the Copilot CLI
+    (Node.js 22 or later, <code>npm install -g @github/copilot</code>), run <code>copilot</code> once and sign in with
+    <code>/login</code>. Calls then use your Copilot plan's premium requests.</li>
   <li><b>Set it for the current terminal only.</b> Never put it in a file inside this repository.
 <pre><code>export ANTHROPIC_API_KEY='…'   # Claude
 export OPENAI_API_KEY='…'      # OpenAI
@@ -539,7 +541,9 @@ export GEMINI_API_KEY='…'      # Google Gemini (GOOGLE_API_KEY also works)</co
     you for anything HIGH risk and for the release.
 <pre><code>./sdlc run greenfield --mode claude --auto-approve medium
 ./sdlc run greenfield --mode openai --auto-approve medium
-./sdlc run greenfield --mode gemini:gemini-3.8-flash      # provider:model picks a model</code></pre></li>
+./sdlc run greenfield --mode gemini --auto-approve medium
+./sdlc run greenfield --mode copilot --auto-approve medium
+./sdlc run greenfield --mode gemini:gemini-4-neon         # provider:model picks a model</code></pre></li>
   <li><b>Answer questions and approvals</b> exactly as in <a href="#walk">section 6</a>. Live agents often ask
     clarifying questions the replay does not.</li>
 </ol>
@@ -548,9 +552,10 @@ export GEMINI_API_KEY='…'      # Google Gemini (GOOGLE_API_KEY also works)</co
   <tr><td><code>fixture</code></td><td>Reference replay only (no key, deterministic)</td></tr>
   <tr><td><code>claude[:model]</code></td><td>Claude Opus 5.5, falling back to Claude Sonnet 5.5 and then Claude Opus 4.8 if a call fails or is declined.</td></tr>
   <tr><td><code>openai[:model]</code></td><td>GPT-6.3 Astra, falling back to GPT-6 Luna</td></tr>
-  <tr><td><code>gemini[:model]</code></td><td>Gemini 4 Argon, falling back to Gemini 3.8 Flash</td></tr>
+  <tr><td><code>gemini[:model]</code></td><td>Gemini 4 Carbon, falling back to Gemini 4 Neon and then Gemini 4 Hydrogen. Developer tasks use Gemini 4 Neon.</td></tr>
+  <tr><td><code>copilot[:model]</code></td><td>Your GitHub Copilot subscription: Claude Opus 5.5, falling back to GPT-6.3 Astra and then Claude Sonnet 5.5. Developer tasks use Claude Sonnet 5.5.</td></tr>
   <tr><td><code>hybrid</code></td><td>Claude Opus 5.5, falling back to the reference replay</td></tr>
-  <tr><td><code>auto</code> (default)</td><td>The first provider with a key set (Claude, then OpenAI, then Gemini), otherwise <code>fixture</code></td></tr>
+  <tr><td><code>auto</code> (default)</td><td>The first provider with a key set (Claude, then OpenAI, then Gemini, then Copilot if its CLI is installed), otherwise <code>fixture</code></td></tr>
 </table>
 <p>All model calls go through <b>Spring AI</b> (ChatClient with Spring AI's Anthropic, OpenAI and Google GenAI models,
 using native structured output). To use the earlier direct clients instead, start with
@@ -689,6 +694,7 @@ impact_analysis, design, plan, implement, test, security_review, docs, release_r
 <table>
   <tr><th>Setting</th><th>Default</th><th>Where</th></tr>
   <tr><td><code>ANTHROPIC_API_KEY</code> / <code>OPENAI_API_KEY</code> / <code>GEMINI_API_KEY</code></td><td>unset (replay mode)</td><td>Environment variable, or enter the key in the console</td></tr>
+  <tr><td><code>COPILOT_CLI_PATH</code>; <code>COPILOT_GITHUB_TOKEN</code> / <code>GH_TOKEN</code> / <code>GITHUB_TOKEN</code></td><td><code>copilot</code> on the PATH; the CLI's sign-in</td><td>Environment variable, or enter a GitHub token in the console</td></tr>
   <tr><td><code>OPENAI_BASE_URL</code> / <code>GEMINI_BASE_URL</code></td><td>public endpoints</td><td>Environment variable (for a proxy or gateway)</td></tr>
   <tr><td><code>SDLC_HOME</code></td><td>project folder</td><td>Environment variable</td></tr>
   <tr><td>Max changed lines per implementation (blocking)</td><td>12000</td><td><code>SDLC_MAX_CHANGED_LINES</code> environment variable</td></tr>

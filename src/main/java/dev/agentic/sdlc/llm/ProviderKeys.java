@@ -78,6 +78,8 @@ public final class ProviderKeys {
             case "claude" -> List.of("ANTHROPIC_API_KEY");
             case "openai" -> List.of("OPENAI_API_KEY");
             case "gemini" -> List.of("GEMINI_API_KEY", "GOOGLE_API_KEY");
+            // optional for Copilot: without a token, the Copilot CLI's own sign-in is used
+            case "copilot" -> List.of("COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN");
             default -> List.of();
         };
     }

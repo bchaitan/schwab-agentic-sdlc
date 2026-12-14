@@ -141,10 +141,31 @@ public final class SpringAiProvider implements LlmProvider {
                                 .build())
                         .build();
                 GoogleGenAiChatOptions.Builder o = GoogleGenAiChatOptions.builder();
-                o.model(model).maxOutputTokens(maxTokens);
+                // Gemini counts thinking tokens against maxOutputTokens: allow the model's synchronous maximum
+                // (65,536), so long thinking does not truncate the JSON reply
+                o.model(model).maxOutputTokens(Math.max(maxTokens, GEMINI_MAX_OUTPUT));
                 o.outputSchema(schema);
+                // effort maps to Gemini's thinking level (low / medium / high)
+                org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel level = geminiThinking(effort);
+                if (level != null) o.thinkingLevel(level);
                 yield GoogleGenAiChatModel.builder().genAiClient(client).options(o.build()).build();
             }
+        };
+    }
+
+    /** Largest synchronous Gemini 4 reply, thinking included. */
+    static final int GEMINI_MAX_OUTPUT = 65_536;
+
+    /**
+     * @param effort run effort (low, medium, high, xhigh, max), or null
+     * @return the Gemini thinking level for it, or null to keep the model's default
+     */
+    static org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel geminiThinking(String effort) {
+        if (effort == null || effort.isBlank()) return null;
+        return switch (effort.toLowerCase(Locale.ROOT)) {
+            case "low" -> org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel.LOW;
+            case "medium" -> org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel.MEDIUM;
+            default -> org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel.HIGH;
         };
     }
 

@@ -109,8 +109,8 @@ class ProvidersTest {
     void catalogBuildsChainsAndValidatesModes() {
         assertThat(ProviderCatalog.chain("openai", null)).extracting(LlmProvider::name)
                 .containsExactly("openai:gpt-6.3-astra", "openai:gpt-6-luna");
-        assertThat(ProviderCatalog.chain("gemini:gemini-3.8-flash", null)).extracting(LlmProvider::name)
-                .containsExactly("gemini:gemini-3.8-flash");
+        assertThat(ProviderCatalog.chain("gemini:gemini-4-hydrogen", null)).extracting(LlmProvider::name)
+                .containsExactly("gemini:gemini-4-hydrogen", "gemini:gemini-4-neon");
         assertThat(ProviderCatalog.validateMode("openai:gpt-6.2-sol")).isEqualTo("openai:gpt-6.2-sol");
         assertThatThrownBy(() -> ProviderCatalog.validateMode("mistral")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ProviderCatalog.validateMode("openai:bad model!")).isInstanceOf(IllegalArgumentException.class);

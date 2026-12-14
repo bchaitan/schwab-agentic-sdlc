@@ -117,9 +117,9 @@ public final class ApiServer {
         return List.of(
             get("/api/health", (m, b, q) -> Map.of("status", "UP", "liveModeAvailable", ProviderCatalog.anyLive())),
             get("/api/providers", (m, b, q) -> ProviderCatalog.describe()),
-            post("/api/providers/(claude|openai|gemini)/key", (m, b, q) -> saveKey(m.group(1), b)),
-            post("/api/providers/(claude|openai|gemini)/forget", (m, b, q) -> { ProviderKeys.forget(m.group(1)); return Map.of("ok", true); }),
-            get("/api/providers/(claude|openai|gemini)/models", (m, b, q) -> listModels(m.group(1))),
+            post("/api/providers/(claude|openai|gemini|copilot)/key", (m, b, q) -> saveKey(m.group(1), b)),
+            post("/api/providers/(claude|openai|gemini|copilot)/forget", (m, b, q) -> { ProviderKeys.forget(m.group(1)); return Map.of("ok", true); }),
+            get("/api/providers/(claude|openai|gemini|copilot)/models", (m, b, q) -> listModels(m.group(1))),
             get("/api/graph", (m, b, q) -> graphJson()),
             get("/api/scenarios", (m, b, q) -> scenarios()),
             get("/api/runs", (m, b, q) -> runs()),
@@ -809,7 +809,9 @@ public final class ApiServer {
      * @throws IllegalArgumentException if no key is set or the provider rejects it
      */
     private Map<String, Object> listModels(String provider) {
-        String key = ProviderKeys.get(provider).orElseThrow(() -> new IllegalArgumentException("no API key for " + provider));
+        // Copilot needs no key here: without a token, the Copilot CLI's own sign-in is used
+        String key = provider.equals("copilot") ? ProviderKeys.get(provider).orElse("")
+                : ProviderKeys.get(provider).orElseThrow(() -> new IllegalArgumentException("no API key for " + provider));
         try {
             return Map.of("models", ProviderCatalog.listModels(provider, key));
         } catch (LlmException e) {

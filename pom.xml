@@ -84,6 +84,12 @@
       <groupId>org.springframework.ai</groupId>
       <artifactId>spring-ai-google-genai</artifactId>
     </dependency>
+    <!-- GitHub Copilot as a model provider: the SDK drives the local Copilot CLI with the developer's subscription -->
+    <dependency>
+      <groupId>com.microsoft</groupId>
+      <artifactId>copilot-sdk</artifactId>
+      <version>2.0.12</version>
+    </dependency>
     <dependency>
       <groupId>org.xerial</groupId>
       <artifactId>sqlite-jdbc</artifactId>

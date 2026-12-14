@@ -185,8 +185,8 @@ public final class SdlcCli implements Callable<Integer> {
     static final class Run implements Callable<Integer> {
         @ParentCommand SdlcCli root;
         @Parameters(index = "0", description = "Scenario name (directory under scenarios/)") String scenario;
-        @Option(names = "--mode", defaultValue = "auto", description = "fixture | claude | openai | gemini | hybrid | auto. Add :model to pick a model, e.g. openai:gpt-6.2-sol. "
-                + "auto = first provider with a key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY), else fixture") String mode;
+        @Option(names = "--mode", defaultValue = "auto", description = "fixture | claude | openai | gemini | copilot | hybrid | auto. Add :model to pick a model, e.g. openai:gpt-6.2-sol. "
+                + "auto = first provider with a key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY) or the Copilot CLI, else fixture") String mode;
         @Option(names = "--auto-approve", defaultValue = "none", description = "none | low | medium | high | all  (risk ceiling for auto-approval; 'all' is for demos)") String autoApprove;
         @Option(names = {"-i", "--interactive"}, description = "Prompt for approvals in the terminal") boolean interactive;
         @Option(names = "--requirement", description = "Override the scenario's requirement text") String requirement;

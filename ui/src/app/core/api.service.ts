@@ -15,6 +15,7 @@ export const RECORDED: { id: string; title: string; blurb: string }[] = [
 export interface ProviderInfo {
   id: string; label: string; vendor: string; defaultModel: string; fallbackModel: string; suggestedModels: string[];
   envVars: string[]; keyUrl: string; keyConfigured: boolean; keySource: 'SESSION' | 'ENVIRONMENT' | 'NONE';
+  lastResortModel?: string | null; implementModels?: string[]; credential?: 'apiKey' | 'cli';
 }
 
 /** Talks to the orchestrator's REST API (`./sdlc serve`) and loads recorded runs bundled with the UI. */

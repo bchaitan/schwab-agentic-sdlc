@@ -56,7 +56,7 @@ const LIVE_RUN_KEY = 'sdlc.liveRun';
                 <select [ngModel]="form.mode" (ngModelChange)="pickProvider($event)">
                   <option value="fixture">Reference replay (fast, no API key)</option>
                   @for (p of providers(); track p.id) {
-                    <option [value]="p.id">{{ p.label }}{{ p.keyConfigured ? ' ✓ key set' : ' (needs API key)' }}</option>
+                    <option [value]="p.id">{{ p.label }}{{ p.credential === 'cli' ? (p.keyConfigured ? ' ✓ Copilot CLI found' : ' (needs the Copilot CLI)') : (p.keyConfigured ? ' ✓ key set' : ' (needs API key)') }}</option>
                   }
                 </select>
               </label>
@@ -73,9 +73,26 @@ const LIVE_RUN_KEY = 'sdlc.liveRun';
             @if (currentProvider(); as p) {
               <div class="provpanel">
                 <div class="provrow">
-                  <span class="muted small">Models used: <code>{{ p.defaultModel }}</code>, falling back to <code>{{ p.fallbackModel }}</code>{{ p.id === 'claude' ? ' and claude-opus-4-8' : '' }} if a call fails or is declined.
-                    @if (p.id === 'claude') { The Software Engineer's tasks and fixes use <code>claude-sonnet-5-5</code>, falling back to <code>claude-opus-4-8</code>. }</span>
+                  <span class="muted small">Models used: <code>{{ p.defaultModel }}</code>, falling back to <code>{{ p.fallbackModel }}</code>@if (p.lastResortModel) { and <code>{{ p.lastResortModel }}</code>} if a call fails or is declined.
+                    @if (p.implementModels?.length) { The Software Engineer's tasks and fixes use <code>{{ p.implementModels![0] }}</code>@if (p.implementModels!.length > 1) {, falling back to <code>{{ p.implementModels![1] }}</code>}. }</span>
                 </div>
+                @if (p.credential === 'cli') {
+                  <div class="provrow" [class.keyok]="p.keyConfigured">
+                    @if (p.keyConfigured) {
+                      <span>✓ GitHub Copilot CLI found. Runs use the Copilot subscription it is signed in with{{ p.keySource === 'SESSION' ? ' (or the GitHub token entered in this console session)' : '' }}.</span>
+                      <button class="link" (click)="loadModels(p.id)">Check sign-in and list models</button>
+                    } @else {
+                      <span>The GitHub Copilot CLI is not installed. Install it with <code>npm install -g &#64;github/copilot</code>, run <code>copilot</code> once and sign in with <code>/login</code>, then restart the console.
+                        <a [href]="p.keyUrl" target="_blank" rel="noopener">Install guide</a></span>
+                    }
+                  </div>
+                  <div class="provrow">
+                    <label class="grow">Optional: GitHub token (instead of the CLI's sign-in)
+                      <input type="password" autocomplete="off" [(ngModel)]="keyInput" placeholder="Fine-grained token with the Copilot Requests permission" />
+                    </label>
+                    <button (click)="saveKey(p.id)" [disabled]="busyAction() || !keyInput.trim()">{{ skipCheck ? 'Save token' : 'Check and save token' }}</button>
+                  </div>
+                } @else {
                 @if (p.keyConfigured && !replacingKey()) {
                   <div class="provrow keyok">
                     <span>✓ {{ p.vendor }} API key is set
@@ -97,6 +114,7 @@ const LIVE_RUN_KEY = 'sdlc.liveRun';
                     The key is checked with a free "list models" call, then held only in the memory of the console server on this computer.
                     It is never written to disk, the run history, the audit log or the screen, and it is cleared when you stop <code>./sdlc serve</code>.
                     You can also set <code>{{ p.envVars[0] }}</code> before starting the console.</p>
+                }
                 }
                 @if (keyMsg()) { <p class="small" [class.err]="keyMsg()!.startsWith('✗')">{{ keyMsg() }}</p> }
               </div>
@@ -131,7 +149,7 @@ const LIVE_RUN_KEY = 'sdlc.liveRun';
               }
             </div>
             @if (customized() && form.mode === 'fixture') {
-              <p class="warnmsg">Your own requirement needs a live AI provider (Claude, OpenAI or Gemini). Reference replay can only return the recorded URL-shortener outputs.
+              <p class="warnmsg">Your own requirement needs a live AI provider (Claude, OpenAI, Gemini or GitHub Copilot). Reference replay can only return the recorded URL-shortener outputs.
                 Pick a provider under <b>Agents run on</b> and enter its API key.</p>
             }
             @if (customized() && form.mode !== 'fixture') {
@@ -153,7 +171,7 @@ const LIVE_RUN_KEY = 'sdlc.liveRun';
                 <span>Provider: <code>{{ liveDetail()?.run?.mode }}</code></span>
                 <span class="grow"></span>
                 <select [(ngModel)]="switchProvider" title="Provider">
-                  @for (p of providers(); track p.id) { <option [value]="p.id" [disabled]="!p.keyConfigured">{{ p.label }}{{ p.keyConfigured ? '' : ' (no key)' }}</option> }
+                  @for (p of providers(); track p.id) { <option [value]="p.id" [disabled]="!p.keyConfigured">{{ p.label }}{{ p.keyConfigured ? '' : (p.credential === 'cli' ? ' (no Copilot CLI)' : ' (no key)') }}</option> }
                 </select>
                 <button (click)="switchLive()"
                         title="The next model call uses this provider's models. A call already running finishes first.">⇄ Switch provider</button>

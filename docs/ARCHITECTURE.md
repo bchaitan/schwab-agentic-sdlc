@@ -160,10 +160,10 @@ SUCCEEDED ─(upstream artifact hash changed)─► STALE ─► re-run (approva
 | Control | Mechanism |
 |---|---|
 | Bounded retries | `StageSpec.maxAttempts` (requirements/design/plan 2, implement 3, checkers 1); exponential backoff (250 ms → 4 s) on errors; each retry gets the error or gate report as feedback |
-| Fallback | `LlmGateway` provider chain per provider: Claude Opus 5.5 → Sonnet 5.5 → Opus 4.8, GPT-6.3 Astra → GPT-6 Luna, Gemini 4 Argon → Gemini 3.8 Flash, or Opus → reference replay (`--mode hybrid`). Refusals, truncation and API errors fall through to the next provider; every fallback is an audit event |
+| Fallback | `LlmGateway` provider chain per provider: Claude Opus 5.5 → Sonnet 5.5 → Opus 4.8, GPT-6.3 Astra → GPT-6 Luna, Gemini 4 Carbon → Neon → Hydrogen, Copilot Claude Opus 5.5 → GPT-6.3 Astra → Claude Sonnet 5.5, or Opus → reference replay (`--mode hybrid`). Refusals, truncation and API errors fall through to the next provider; every fallback is an audit event |
 | Rollback | mutating stages run between a checkpoint commit and either a new commit or `git reset --hard`; used on gate failure, error, feedback loop, safe-stop, rejection and re-planning |
 | Planner contracts | Each plan task declares `provides`: the classes it creates with their constructor and public method signatures. Implementation prompts show the other tasks' contracts (CONTRACTS FROM OTHER TASKS), so tasks agree on signatures before the code exists. The planner prompt also requires one owner per file and a scaffolding T1 (pom, application class, configuration properties, shared `@Bean`s) that later tasks depend on. An empty plan is rejected and retried on the next model (`LLM_OUTPUT_REJECTED`). |
-| Model cost controls | The implement stage's system prompt carries the instructions, design and acceptance criteria, identical for every task and fix, and Spring AI caches it (`AnthropicCacheStrategy.SYSTEM_ONLY`), so tasks 2..n read it at about a tenth of the input price. Claude runs send implement to `claude-sonnet-5-5` → `claude-opus-4-8` (`SDLC_IMPLEMENT_MODEL`, `run` to disable) via a per-stage gateway chain. Effort: `low` for LOW-risk tasks and for fixes, `medium` otherwise (`SDLC_IMPLEMENT_EFFORT`, `SDLC_FIX_EFFORT`) |
+| Model cost controls | The implement stage's system prompt carries the instructions, design and acceptance criteria, identical for every task and fix, and Spring AI caches it (`AnthropicCacheStrategy.SYSTEM_ONLY`), so tasks 2..n read it at about a tenth of the input price. Implement goes to a cheaper per-stage chain: Claude `claude-sonnet-5-5` → `claude-opus-4-8`, Gemini `gemini-4-neon` → `gemini-4-carbon`, Copilot `claude-sonnet-5.5` → `gpt-6.3-astra` (`SDLC_IMPLEMENT_MODEL`, `run` to disable). Effort: `low` for LOW-risk tasks and for fixes, `medium` otherwise (`SDLC_IMPLEMENT_EFFORT`, `SDLC_FIX_EFFORT`) |
 | Operator model switch | Console `⇄ Switch provider` (provider only; its default models and stage chains apply) (`POST /api/runs/{id}/model`) or `sdlc model <run> <provider:model>`. The run's mode is updated and the live `LlmGateway` swaps its provider chain atomically, so the next model call uses the new model while a call in flight finishes on the old one. Live runs only (replay answers are recorded); audited as `MODEL_SWITCHED` |
 | Safe-stop | `sdlc stop`, Ctrl-C (shutdown hook), wall-clock budget or LLM-call budget → stages stop at the next safe point (between tasks), roll back, become `HALTED`; `sdlc resume` continues |
 | Escalation | an exhausted budget marks the stage `FAILED` and the run waits for a human; `sdlc retry <run> <stage>` grants a fresh budget with an operator note |
@@ -277,6 +277,8 @@ agents ──> LlmGateway (budget, fallback chain, audit of every call)
               ├─ SpringAiProvider  (default) Spring AI ChatClient over AnthropicChatModel, OpenAiChatModel or
               │                    GoogleGenAiChatModel; artifact schema set as native structured output,
               │                    reply bound by ArtifactOutputConverter
+              ├─ CopilotProvider   GitHub Copilot SDK for Java driving the local Copilot CLI: one tool-less session
+              │                    per call, stage prompt replaces Copilot's, artifact JSON Schema in the prompt
               ├─ ClaudeProvider / OpenAiProvider / GeminiProvider   direct clients (SDLC_LLM_CLIENT=direct)
               └─ FixtureProvider   reference replay
 ```
@@ -290,5 +292,8 @@ fallback model. Every provider returns the same typed artifact record and maps r
 truncation, auth errors and rate limits to the same `LlmException` kinds, so the orchestrator, gates and
 approvals are unchanged. `ProviderKeys` holds keys entered in the web console in process memory only
 (never persisted, logged or returned by the API) and falls back to `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
-`GEMINI_API_KEY`. The console's key check is a read-only "list models" call. Adding a provider means one
+`GEMINI_API_KEY`. GitHub Copilot uses the Copilot CLI's own sign-in (or `COPILOT_GITHUB_TOKEN` / `GH_TOKEN` /
+`GITHUB_TOKEN`), and Copilot model names are matched ignoring punctuation (`claude-sonnet-5-5` = `claude-sonnet-5.5`).
+Gemini gets up to 65,536 output tokens because its thinking counts against that limit, and a thinking level
+taken from the stage's effort. The console's key check is a read-only "list models" call. Adding a provider means one
 class implementing `LlmProvider` and one catalog entry.

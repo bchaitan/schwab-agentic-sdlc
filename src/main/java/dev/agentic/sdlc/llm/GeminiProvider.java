@@ -20,7 +20,7 @@ public final class GeminiProvider implements LlmProvider {
     private final String model;
     private final String baseUrl;
 
-    /** @param model Gemini model id, e.g. {@code gemini-4-argon} */
+    /** @param model Gemini model id, e.g. {@code gemini-4-carbon} */
     public GeminiProvider(String model) {
         this.model = model;
         this.baseUrl = baseUrl();
