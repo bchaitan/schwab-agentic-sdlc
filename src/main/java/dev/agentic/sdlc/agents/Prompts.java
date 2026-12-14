@@ -57,6 +57,9 @@ final class Prompts {
             lists the files it owns, its dependencies (task ids), acceptance criteria, and a risk level (LOW/MEDIUM/HIGH).
             Tests are part of the task that introduces the behavior. Tasks must form an acyclic graph.
             Rules that keep the tasks consistent with each other:
+            - Traceability: in "requirements", list the ids (FR-n, NFR-n) of the requirements in REQUIREMENTS that
+              the task implements or tests. Every functional requirement and every MUST requirement is covered by at
+              least one task, and by at least one task that writes a test for it.
             - Contracts: in "provides", list every class the task creates that other code uses, with its fully
               qualified name, constructor and public method signatures (parameter and return types exactly). Later
               tasks code against these signatures, so make them complete and consistent across tasks: a task that

@@ -15,7 +15,12 @@
         "Regression test: a duplicate code is retried and never overwrites",
         "Generator uses SecureRandom"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "FR-6",
+        "NFR-2",
+        "NFR-3"
+      ]
     },
     {
       "id": "T2",
@@ -36,7 +41,13 @@
         "Existing rows load with expiresAt = null",
         "Column add is idempotent"
       ],
-      "risk": "HIGH"
+      "risk": "HIGH",
+      "requirements": [
+        "FR-3",
+        "FR-4",
+        "FR-5",
+        "NFR-1"
+      ]
     },
     {
       "id": "T3",
@@ -59,7 +70,16 @@
         "400 on reserved/malformed alias or past expiry",
         "307 before expiry, 410 after, stats retained"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "FR-1",
+        "FR-2",
+        "FR-3",
+        "FR-4",
+        "FR-5",
+        "NFR-1",
+        "NFR-2"
+      ]
     }
   ],
   "decisions": [

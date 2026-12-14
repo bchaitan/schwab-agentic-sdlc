@@ -152,6 +152,13 @@ export function narrate(e: RunEvent): Narration {
     case 'PLAN_ADJUSTED':
       return { ...base, tone: 'info', title: `Plan adjusted: ${p.task} now creates ${p.added}`,
         text: `${p.reason}, so the orchestrator added it to task ${p.task}. Without a build file no task could be compiled or tested.` };
+    case 'PLAN_TRACEABILITY': {
+      const gaps = list(p.uncovered);
+      return { ...base, tone: gaps.length ? 'warn' : 'info',
+        title: gaps.length ? `Plan covers ${p.covered} of ${p.requirements} requirements` : `Plan covers all ${p.requirements} requirements`,
+        text: gaps.length ? `No task is linked to ${gaps.join(', ')}. These will show as gaps in TRACEABILITY.md.`
+          : 'Every requirement is linked to at least one task. TRACEABILITY.md will show each one with its tests and result.' };
+    }
     case 'TASK_FIXED':
       return { ...base, tone: 'info', title: `Task ${p.task} fixed (round ${p.round})`,
         text: `The Software Engineer rewrote task ${p.task} using the compiler and test errors${p.provider ? ` (served by ${p.provider})` : ''}. The check runs again.`,

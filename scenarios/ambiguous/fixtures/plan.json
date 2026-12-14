@@ -13,7 +13,12 @@
       "acceptanceCriteria": [
         "Redirect unaffected by click failures"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "FR-1",
+        "NFR-2",
+        "NFR-3"
+      ]
     },
     {
       "id": "T2",
@@ -31,7 +36,13 @@
       "acceptanceCriteria": [
         "Hot link redirects with DB down"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "FR-2",
+        "FR-3",
+        "FR-4",
+        "NFR-1"
+      ]
     }
   ],
   "decisions": [

@@ -133,7 +133,22 @@ public final class LlmAgents {
             LlmResult<Plan> r = ctx.llm().generate(ctx.request(Prompts.PLAN, user, null, 32000), Plan.class,
                     p -> p.tasks() == null || p.tasks().isEmpty() ? "plan has no tasks" : null);
             Plan plan = ensurePom(ctx, r.value());
+            traceability(ctx, spec, plan);
             return StageOutput.of(plan, plan.decisions(), r.provider());
+        }
+
+        /**
+         * Records which requirements the plan covers, so a requirement no task builds is visible in the audit log
+         * (and in TRACEABILITY.md) before any code is written.
+         */
+        static void traceability(StageContext ctx, RequirementSpec spec, Plan plan) {
+            List<String> ids = new ArrayList<>();
+            if (spec.functional() != null) spec.functional().forEach(q -> ids.add(q.id()));
+            if (spec.nonFunctional() != null) spec.nonFunctional().forEach(q -> ids.add(q.id()));
+            Map<String, List<String>> links = dev.agentic.sdlc.report.Traceability.links(plan);
+            List<String> uncovered = ids.stream().filter(id -> !links.containsKey(id)).toList();
+            ctx.event("PLAN_TRACEABILITY", Map.of("requirements", ids.size(), "covered", ids.size() - uncovered.size(),
+                    "uncovered", uncovered));
         }
 
         /**
@@ -154,7 +169,7 @@ public final class LlmAgents {
             files.add("pom.xml");
             if (t1.files() != null) files.addAll(t1.files());
             tasks.set(0, new Task(t1.id(), t1.title(), t1.description() + " Create pom.xml (the Maven build) first.", t1.dependsOn(),
-                    files, t1.acceptanceCriteria(), t1.risk(), t1.provides()));
+                    files, t1.acceptanceCriteria(), t1.risk(), t1.provides(), t1.requirements()));
             ctx.event("PLAN_ADJUSTED", Map.of("task", t1.id(), "added", "pom.xml",
                     "reason", "the workspace has no pom.xml and no task created one"));
             return new Plan(tasks, plan.decisions());

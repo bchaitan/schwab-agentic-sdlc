@@ -111,6 +111,7 @@ public final class Artifacts {
      * @param risk               LOW, MEDIUM or HIGH
      * @param provides           the public contract this task creates, one entry per class: its constructor and public
      *                           method signatures, which later tasks call exactly as written
+     * @param requirements       ids of the requirements (FR-n, NFR-n) this task implements or tests, for traceability
      */
     public record Task(
             String id,
@@ -123,12 +124,21 @@ public final class Artifacts {
             @JsonPropertyDescription("Public contract this task creates, one entry per class, e.g. "
                     + "\"com.example.repo.ClickRepository: ClickRepository(JdbcTemplate jdbc); void insertClick(long linkId, Instant clickedAt, String referrerHost)\". "
                     + "Empty for tasks that only add tests or configuration files.")
-            List<String> provides) {
+            List<String> provides,
+            @JsonPropertyDescription("Ids of the requirements this task implements or tests, from the requirements "
+                    + "spec, e.g. [\"FR-2\", \"NFR-1\"]")
+            List<String> requirements) {
 
-        /** A task without a declared contract (older plans and fixtures). */
+        /** A task without a declared contract or requirement links (older plans and fixtures). */
         public Task(String id, String title, String description, List<String> dependsOn, List<String> files,
                     List<String> acceptanceCriteria, String risk) {
-            this(id, title, description, dependsOn, files, acceptanceCriteria, risk, List.of());
+            this(id, title, description, dependsOn, files, acceptanceCriteria, risk, List.of(), List.of());
+        }
+
+        /** A task without requirement links (plans made before traceability was added). */
+        public Task(String id, String title, String description, List<String> dependsOn, List<String> files,
+                    List<String> acceptanceCriteria, String risk, List<String> provides) {
+            this(id, title, description, dependsOn, files, acceptanceCriteria, risk, provides, List.of());
         }
     }
 

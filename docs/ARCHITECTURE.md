@@ -206,6 +206,10 @@ it. `--auto-approve all` exists for unattended demos and is recorded as `auto-ap
   attempt → next success of the same stage), end-to-end latency, summed agent/tool time, human wait time,
   per-stage latency, LLM calls/tokens/fallbacks. `sdlc metrics` aggregates across runs.
 * **Run report**: `runs/<id>/REPORT.md` plus every artifact as JSON in `runs/<id>/artifacts/`.
+* **Requirements traceability**: the planner links each task to the requirement ids it implements or tests (`Task.requirements`),
+  and `PLAN_TRACEABILITY` records any requirement no task covers before code is written. `Traceability` joins requirements,
+  tasks, per-task test checks and the final test run into `runs/<id>/TRACEABILITY.md`: each requirement is verified, failing,
+  built but not tested, or not covered.
 
 ---
 

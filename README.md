@@ -57,6 +57,7 @@ Each run produces:
 
 * `runs/<run-id>/workspace/`: the generated code as a git repo with **one commit per stage**
   (`git log` and `git diff` to review; run it with `./mvnw -f runs/<run-id>/workspace/pom.xml spring-boot:run`)
+* `runs/<run-id>/TRACEABILITY.md`: requirements traceability matrix (requirement → tasks → tests → result, with gaps).
 * `runs/<run-id>/REPORT.md`: requirements, decomposition, design decisions, diff, test and policy results,
   approvals, decision lineage, timeline and reliability metrics
 * `runs/<run-id>/artifacts/*.json`: every stage's typed output
@@ -136,7 +137,7 @@ src/main/java/dev/agentic/sdlc/
   policy/      PolicyEngine (security, compliance, change control), RiskAssessor
   store/       RunStore (SQLite: state, artifacts, decisions, approvals, hash-chained audit, LLM calls)
   workspace/   Workspace (git checkpoints, rollback, path sandbox)
-  report/      RunReport (REPORT.md), Metrics
+  report/      RunReport (REPORT.md), Traceability (TRACEABILITY.md), Metrics
   cli/         SdlcCli (picocli), ServeCommand
   server/      ApiServer (REST API + static hosting of the web console)
 src/test/java/ orchestrator unit tests (fake agents) for graph, gates, policy and the control plane

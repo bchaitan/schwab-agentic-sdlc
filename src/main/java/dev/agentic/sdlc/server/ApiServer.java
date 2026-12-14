@@ -532,6 +532,8 @@ public final class ApiServer {
             zipEntry(zip, root + "README.md", zipReadme(runId, run, ws));
             zipEntry(zip, root + "REPORT.md", Files.readString(reportFile));
             zipEntry(zip, root + "ENGINEERING_SUMMARY.md", Files.readString(reportFile.resolveSibling("ENGINEERING_SUMMARY.md")));
+            Path trace = reportFile.resolveSibling("TRACEABILITY.md");
+            if (Files.exists(trace)) zipEntry(zip, root + "TRACEABILITY.md", Files.readString(trace));
             if (reviewStage != null) {
                 RunStore.StageRow row = store.stage(runId, reviewStage);
                 List<RunStore.ApprovalRow> pending = store.approvals(runId).stream()
@@ -615,6 +617,7 @@ public final class ApiServer {
                 | Path | Contents |
                 |---|---|
                 | `ENGINEERING_SUMMARY.md` | Final engineering summary: plan and rationale, artifacts, risks and trade-offs, validation, assumptions, limitations |
+                | `TRACEABILITY.md` | Requirements traceability: each requirement, the tasks that build it, their tests and result, and any gaps |
                 | `REPORT.md` | Full engineering report: the summary above, then stages, decisions, approvals, metrics, model calls |
                 | `UNDER-REVIEW-<stage>.md` | (review downloads only) why approval is needed, and the artifact under review |
                 | `code/` | The generated source code (workspace at its latest commit) |

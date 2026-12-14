@@ -119,12 +119,25 @@ public final class RunReport {
         });
 
         art(store, runId, st, PipelineGraph.PLAN, Plan.class).ifPresent(p -> {
-            md.append("## 4. Task decomposition\n\n| Task | Title | Depends on | Risk | Files |\n|---|---|---|---|---|\n");
+            Map<String, List<String>> reqsByTask = new HashMap<>();
+            Traceability.links(p).forEach((req, tasks) -> tasks.forEach(t -> reqsByTask.computeIfAbsent(t, k -> new ArrayList<>()).add(req)));
+            md.append("## 4. Task decomposition\n\n| Task | Title | Depends on | Risk | Files | Requirements |\n|---|---|---|---|---|---|\n");
             p.tasks().forEach(t -> md.append("| ").append(t.id()).append(" | ").append(t.title()).append(" | ")
                     .append(t.dependsOn() == null || t.dependsOn().isEmpty() ? "-" : String.join(", ", t.dependsOn())).append(" | ")
-                    .append(t.risk()).append(" | ").append(t.files().size()).append(" |\n"));
+                    .append(t.risk()).append(" | ").append(t.files().size()).append(" | ")
+                    .append(String.join(", ", reqsByTask.getOrDefault(t.id(), List.of("-")))).append(" |\n"));
             md.append('\n');
         });
+
+        // requirements traceability matrix, also written on its own as TRACEABILITY.md
+        Optional<Plan> planArt = art(store, runId, st, PipelineGraph.PLAN, Plan.class);
+        if (spec.isPresent() && planArt.isPresent()) {
+            List<Traceability.Row> rows = Traceability.rows(store, runId, spec.get(), planArt.get(),
+                    art(store, runId, st, PipelineGraph.TEST, TestReport.class));
+            md.append("## 4a. Requirements traceability\n\n").append(Traceability.summaryLine(rows)).append(" Also in `TRACEABILITY.md`.\n\n")
+              .append(Traceability.table(rows)).append('\n');
+            Files.writeString(runDir.resolve("TRACEABILITY.md"), Traceability.markdown(runId, rows));
+        }
 
         if (run.baseCommit() != null && Files.isDirectory(Path.of(run.workspace(), ".git"))) {
             Workspace ws = new Workspace(Path.of(run.workspace()));
@@ -309,6 +322,11 @@ public final class RunReport {
             md.append("- Per-task checks during development: ").append(ok).append(" of ").append(lastCheck.size()).append(" tasks passed their own tests.\n");
         }
         md.append(taskTestTable(store, runId, plan.map(p -> p.tasks().stream().map(Task::id).toList()).orElse(List.of())));
+        if (spec.isPresent() && plan.isPresent()) {
+            List<Traceability.Row> rows = Traceability.rows(store, runId, spec.get(), plan.get(), test);
+            md.append("\n- Requirements traceability: ").append(Traceability.summaryLine(rows))
+              .append(" Each requirement's tasks, tests and result are in `TRACEABILITY.md`.\n");
+        }
         rel.ifPresent(r -> {
             long ok = r.checklist().stream().filter(ChecklistItem::ok).count();
             md.append("- Release checklist: ").append(ok).append(" of ").append(r.checklist().size()).append(" items met.\n");
@@ -412,7 +430,7 @@ public final class RunReport {
           .append(approvals.size()).append(" approval(s) requested, ").append(humanDecided).append(" decided by a human, ")
           .append(auto).append(" auto-approved (ceiling: ").append(run.autoApprove()).append("); ")
           .append(c.apply("GATE_FAILED")).append(" gate failure(s) |\n");
-        md.append("| Audit-grade observability and traceability | Append-only, hash-chained audit log of every event; every decision is linked to the artifact ")
+        md.append("| Audit-grade observability and traceability | Requirements traceability matrix (`TRACEABILITY.md`: each requirement to its tasks, tests and result); append-only, hash-chained audit log of every event; every decision is linked to the artifact ")
           .append("that made it (decision lineage); every model call is logged with provider, model, tokens, latency and outcome. | ")
           .append(events.size()).append(" audit events, chain ").append(store.verifyAuditChain() < 0 ? "verified intact" : "BROKEN")
           .append("; ").append(store.decisions(runId).size()).append(" decisions; ").append(m.llmCalls()).append(" model calls (")

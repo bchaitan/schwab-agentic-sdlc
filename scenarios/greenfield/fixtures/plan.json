@@ -17,7 +17,10 @@
         "Application context starts",
         "Configuration is validated at startup"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "NFR-6"
+      ]
     },
     {
       "id": "T2",
@@ -38,7 +41,13 @@
         "Insert never overwrites (duplicate key surfaces)",
         "Stats aggregates by day and referrer"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "FR-1",
+        "FR-3",
+        "FR-4",
+        "FR-5"
+      ]
     },
     {
       "id": "T3",
@@ -57,7 +66,11 @@
         "Unsafe URLs rejected (javascript:, localhost, private ranges, metadata IP, credentials, self-links)",
         "10k generated codes are unique and base62"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "NFR-1",
+        "NFR-3"
+      ]
     },
     {
       "id": "T4",
@@ -75,7 +88,14 @@
         "Collision retries with a new code",
         "Gives up after 5 attempts with a 503-mapped error"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "FR-1",
+        "FR-3",
+        "FR-4",
+        "FR-5",
+        "NFR-3"
+      ]
     },
     {
       "id": "T5",
@@ -94,11 +114,20 @@
         "src/test/resources/application.properties"
       ],
       "acceptanceCriteria": [
-        "create\u2192redirect\u2192stats\u2192delete flow passes end to end",
+        "create→redirect→stats→delete flow passes end to end",
         "Invalid input returns 400 problem+json",
         "Unknown code returns 404"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "FR-1",
+        "FR-2",
+        "FR-3",
+        "FR-4",
+        "FR-5",
+        "FR-6",
+        "NFR-4"
+      ]
     },
     {
       "id": "T6",
@@ -117,7 +146,11 @@
         "Reads and redirects are not throttled",
         "X-Request-Id is echoed"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "NFR-2",
+        "NFR-5"
+      ]
     }
   ],
   "decisions": [

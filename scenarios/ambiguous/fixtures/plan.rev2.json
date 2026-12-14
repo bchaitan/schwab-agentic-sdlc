@@ -18,7 +18,11 @@
         "Configuration validated at startup",
         "Batch insert writes N events in one round trip"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "FR-5",
+        "NFR-2"
+      ]
     },
     {
       "id": "T2",
@@ -37,7 +41,12 @@
         "Failed flush keeps events and retries after backoff",
         "record() never throws; overflow increments dropped"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "FR-1",
+        "FR-5",
+        "NFR-3"
+      ]
     },
     {
       "id": "T3",
@@ -58,10 +67,16 @@
       "acceptanceCriteria": [
         "Redirect works with analytics store down",
         "Hot link redirects with DB down",
-        "Uncached link \u2192 503",
+        "Uncached link → 503",
         "Deleted link not served from cache"
       ],
-      "risk": "MEDIUM"
+      "risk": "MEDIUM",
+      "requirements": [
+        "FR-2",
+        "FR-4",
+        "NFR-1",
+        "NFR-2"
+      ]
     },
     {
       "id": "T4",
@@ -79,7 +94,11 @@
         "/readyz shows analytics status",
         "Ops endpoint returns buffer and cache metrics"
       ],
-      "risk": "LOW"
+      "risk": "LOW",
+      "requirements": [
+        "FR-3",
+        "NFR-3"
+      ]
     }
   ],
   "decisions": [
