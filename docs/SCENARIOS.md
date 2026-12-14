@@ -19,7 +19,8 @@ decision lineage and the audit trail, are in [`examples/`](../examples).
 
 ## 1. Greenfield: build a URL shortener from an empty repository
 
-**Requirement (abridged).** Short links with redirect, per-link click analytics, lookup and delete,
+**Requirement (abridged).** Short links with redirect; every click recorded with its timestamp and referrer;
+per-link analytics (click count, clicks per day, top referrers, recent clicks); lookup and delete,
 health checks; safe on the internet (no open redirect or SSRF, creation-flood protection);
 production ready.
 
@@ -56,7 +57,8 @@ problem+json errors). The security review finds no HIGH findings and no protecte
 
 **Requirement.** Add custom aliases (unique) and optional expiry (expired links stop redirecting),
 fix bug #42 ("an existing short link starts redirecting to someone else's URL"), and keep existing
-links and API clients working.
+links and API clients working, while retaining click analytics (every redirect, including through an alias,
+still records its timestamp and referrer; existing click data and the stats endpoint are kept).
 
 **Seed.** A legacy v1 service (24 passing tests) with the bug planted: the repository uses a
 `MERGE` upsert keyed on the short code, codes come from `java.util.Random`, and there is no
@@ -97,7 +99,8 @@ tests driven by a mutable clock.
 
 ## 3. Ambiguous: "Make the URL shortener more reliable"
 
-**Requirement.** One sentence, deliberately vague.
+**Requirement.** One sentence, deliberately vague, plus one constraint: click analytics (counts, referrers,
+timestamps) must be retained.
 
 **What the orchestrator does with it.**
 1. `requirements` returns a **BLOCKING** ambiguity (AMB-1: which reliability outcome matters, and

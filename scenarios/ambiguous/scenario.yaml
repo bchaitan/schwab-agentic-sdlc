@@ -2,6 +2,7 @@ name: ambiguous
 type: BROWNFIELD (ambiguous requirement)
 description: A vague request ("make it more reliable") that needs clarification, assumptions and re-planning.
 requirement: |
-  Make the URL shortener more reliable.
+  Make the URL shortener more reliable. Click analytics (click counts, referrers and click timestamps) must be
+  retained.
 seed: seed
 fixtures: fixtures

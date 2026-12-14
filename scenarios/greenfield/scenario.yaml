@@ -3,8 +3,10 @@ type: GREENFIELD
 description: Build a URL shortener service from scratch in an empty repository.
 requirement: |
   Build a URL shortener service. Users submit a long URL and get a short link back; visiting the short link
-  redirects to the original URL. We need basic click analytics per link (total clicks, clicks per day, top
-  referrers), the ability to look up and delete a link, and health checks for deployment. It must be safe to
+  redirects to the original URL. Every redirect must be recorded as a click event with its timestamp (UTC) and
+  referrer, stored durably. Expose click analytics per link: total click count, clicks per day, top referrers,
+  and the most recent clicks with their timestamps and referrers. Also provide the ability to look up and delete
+  a link, and health checks for deployment. It must be safe to
   expose on the internet (no open-redirect or SSRF abuse, protection against creation floods) and ready for
   production use.
 seed: null

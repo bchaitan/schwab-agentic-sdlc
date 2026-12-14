@@ -7,6 +7,8 @@ requirement: |
   2. Let users set an optional expiry time on a link; expired links must stop redirecting.
   3. Fix bug #42 (see BUGS.md): occasionally an existing short link starts redirecting to someone else's URL
      after a new link is created.
-  Existing links and API clients must keep working.
+  Existing links and API clients must keep working. Click analytics must be retained: every successful redirect,
+  including redirects through a custom alias, must still record a click with its timestamp and referrer, existing
+  click data must be kept, and the stats endpoint (click counts, clicks per day, top referrers) must keep working.
 seed: seed
 fixtures: fixtures
