@@ -1,0 +1,32 @@
+{
+  "recommendation" : "READY FOR HUMAN SIGN-OFF",
+  "overallRisk" : "MEDIUM",
+  "checklist" : [ {
+    "item" : "No blocking ambiguity left open",
+    "ok" : true,
+    "evidence" : "4 ambiguities reviewed, 1 answered by a human"
+  }, {
+    "item" : "Every task has acceptance criteria",
+    "ok" : true,
+    "evidence" : "13 tasks"
+  }, {
+    "item" : "Build and tests pass",
+    "ok" : true,
+    "evidence" : "183/183 passed in 3301 ms"
+  }, {
+    "item" : "No HIGH security/compliance findings",
+    "ok" : true,
+    "evidence" : "0 HIGH, 0 MEDIUM"
+  }, {
+    "item" : "Documentation updated",
+    "ok" : true,
+    "evidence" : "[README.md, docs/api-reference.md, docs/architecture.md, CHANGELOG.md]"
+  }, {
+    "item" : "Changelog entry present",
+    "ok" : true,
+    "evidence" : "CHANGELOG.md"
+  } ],
+  "openAssumptions" : [ "AMB-2: Use HTTP 302 Found with Cache-Control: no-store, no-cache, must-revalidate so browsers and proxies do not cache redirects and bypass click tracking.", "AMB-3: Default topReferrers to top 10 entries and recentClicks to the 20 most recent click events, allowing optional bounded query parameters (e.g., topLimit and recentLimit up to 100).", "AMB-4: Enforce a configurable per-IP token-bucket/sliding-window rate limit defaulting to 20 link creations per minute per client IP, returning HTTP 429 with Retry-After.", "AMB-5: Delete links strictly via hard delete (cascading to click events) upon DELETE request, with no automatic TTL expiration unless specified later.", "D-REQ-2: Perform redirects using HTTP 302 Found with explicit anti-caching headers.", "D-REQ-3: Use Spring Data JPA / JDBC with file-backed H2 configured via externalized Spring datasource properties for durable runtime persistence, and in-memory H2 for automated tests.", "D-REQ-4: Implement a thread-safe in-memory per-IP rate limiter with configurable window, burst capacity, and bounded eviction to protect link creation against floods.", "D-DES-1: Use Spring JDBC (JdbcTemplate) with schema.sql migrations against a configurable file-backed H2 datasource for runtime durability, storing both UTC clicked_at timestamp and UTC click_date date on click_events.", "D-DES-5: Respond to GET /{code} with HTTP 302 Found, explicit no-store caching headers, and synchronous durable click-event persistence including sanitized Referer truncated to 512 chars.", "D-DES-6: Enforce a bounded-memory per-IP rate limiter (default 20 requests/minute, max 10,000 tracked IPs) on POST /api/v1/links, returning HTTP 429 with Retry-After seconds when exceeded.", "D-DES-7: Default analytics limits to topLimit=10 and recentLimit=20 (configurable via query params in range 1..100), normalizing absent referrers as 'direct' in topReferrers and null in recentClicks.", "D-DES-8: Implement DELETE /api/v1/links/{code} as an immediate hard delete cascading to click_events, without automatic TTL expiration.", "D-PLAN-3: Enforce request body size limits in WebSecurityFilter via both Content-Length check and a bounded ServletInputStream wrapper, returning HTTP 413 Payload Too Large as structured JSON." ],
+  "risks" : [ "DNS Rebinding on Redirect Targets: A public domain that passes validation at creation time could later resolve in a visitor's browser to an internal IP; mitigated by strict hostname/IP literal validation at creation, optional server-side DNS address validation, and never making server-side HTTP requests.", "Single-Node H2 File Locking and Write Contention: Embedded file-backed H2 limits horizontal multi-instance scaling and very high write concurrency; mitigated by lightweight indexed JDBC inserts and externalized Spring datasource configuration allowing straightforward migration once other JDBC drivers are allowlisted.", "In-Memory Rate Limiter Eviction Under Extreme DDoS: When unique attacker IPs exceed maxTrackedIps (10,000) within a single 60-second window, LRU eviction could reset counters for older IPs; mitigated by purging expired windows before LRU eviction, keeping per-entry state tiny, and recommending upstream edge/WAF throttling in production.", "X-Forwarded-For Spoofing Behind Misconfigured Proxies: Trusting forwarded headers directly from the internet allows trivial IP rotation; mitigated by defaulting trustForwardedHeaders to false and relying on socket remoteAddr unless explicitly enabled behind a trusted reverse proxy." ],
+  "diffStat" : "56 files changed, 6354 insertions(+)"
+}

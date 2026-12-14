@@ -1,0 +1,63 @@
+c3b36e4 docs (run greenfield-mxnk09hh-7855, attempt 1)
+
+ CHANGELOG.md          |  15 +++
+ README.md             | 198 ++++++++++++++++++++++++++++++++++++++++
+ docs/api-reference.md | 248 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/architecture.md  |  60 ++++++++++++
+ 4 files changed, 521 insertions(+)
+dd01ac9 implement (run greenfield-mxnk09hh-7855, attempt 1)
+
+ pom.xml                                            |  65 +++
+ .../com/shortener/UrlShortenerApplication.java     |  18 +
+ src/main/java/com/shortener/config/AppConfig.java  |  29 ++
+ .../java/com/shortener/config/AppProperties.java   |  25 ++
+ .../java/com/shortener/config/DnsResolver.java     |  10 +
+ .../com/shortener/config/ShortenerMetrics.java     |  53 +++
+ .../com/shortener/config/WebSecurityFilter.java    | 242 ++++++++++
+ .../controller/GlobalExceptionHandler.java         | 297 +++++++++++++
+ .../controller/LinkManagementController.java       |  96 ++++
+ .../shortener/controller/RedirectController.java   |  44 ++
+ src/main/java/com/shortener/domain/ClickEvent.java |  13 +
+ src/main/java/com/shortener/domain/ShortLink.java  |  12 +
+ .../java/com/shortener/dto/CreateLinkRequest.java  |  11 +
+ .../java/com/shortener/dto/CreateLinkResponse.java |  12 +
+ .../java/com/shortener/dto/DailyClickCount.java    |   9 +
+ src/main/java/com/shortener/dto/ErrorResponse.java |  12 +
+ .../com/shortener/dto/LinkAnalyticsResponse.java   |  17 +
+ .../com/shortener/dto/LinkDetailsResponse.java     |  11 +
+ .../java/com/shortener/dto/RecentClickItem.java    |   9 +
+ .../java/com/shortener/dto/ReferrerClickCount.java |   7 +
+ .../shortener/exception/InvalidTokenException.java |   8 +
+ .../shortener/exception/InvalidUrlException.java   |   8 +
+ .../shortener/exception/LinkNotFoundException.java |  15 +
+ .../shortener/exception/MissingTokenException.java |   8 +
+ .../exception/PayloadTooLargeException.java        |   8 +
+ .../exception/RateLimitExceededException.java      |  15 +
+ .../shortener/repository/ClickEventRepository.java | 138 ++++++
+ .../com/shortener/repository/LinkRepository.java   |  82 ++++
+ .../com/shortener/service/AnalyticsService.java    | 132 ++++++
+ .../java/com/shortener/service/IpRateLimiter.java  | 179 ++++++++
+ .../java/com/shortener/service/LinkService.java    | 138 ++++++
+ .../com/shortener/service/ShortCodeGenerator.java  |  68 +++
+ .../com/shortener/service/TargetUrlValidator.java  | 489 +++++++++++++++++++++
+ .../java/com/shortener/service/TokenService.java   |  76 ++++
+ src/main/resources/application.yml                 |  35 ++
+ src/main/resources/schema.sql                      |  26 ++
+ .../shortener/UrlShortenerApplicationTests.java    |  79 ++++
+ .../controller/LinkManagementControllerTest.java   | 323 ++++++++++++++
+ .../controller/RedirectControllerTest.java         | 122 +++++
+ .../WebSecurityAndExceptionHandlerTest.java        | 332 ++++++++++++++
+ .../java/com/shortener/dto/DtoValidationTest.java  | 154 +++++++
+ .../integration/FilePersistenceRestartIT.java      | 177 ++++++++
+ .../integration/UrlShortenerEndToEndIT.java        | 460 +++++++++++++++++++
+ .../repository/ClickEventRepositoryTest.java       | 195 ++++++++
+ .../shortener/repository/LinkRepositoryTest.java   | 181 ++++++++
+ .../shortener/service/AnalyticsServiceTest.java    | 213 +++++++++
+ .../com/shortener/service/IpRateLimiterTest.java   | 325 ++++++++++++++
+ .../com/shortener/service/LinkServiceTest.java     | 297 +++++++++++++
+ .../shortener/service/ShortCodeGeneratorTest.java  | 127 ++++++
+ .../shortener/service/TargetUrlValidatorTest.java  | 301 +++++++++++++
+ .../com/shortener/service/TokenServiceTest.java    | 106 +++++
+ src/test/resources/application-test.yml            |  24 +
+ 52 files changed, 5833 insertions(+)
+03a2be1 baseline: workspace seeded

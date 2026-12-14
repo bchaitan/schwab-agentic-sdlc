@@ -13,7 +13,8 @@ Run all three with explicit human approvals:
 
 The numbers below come from that demo run (fixture mode, MacBook-class machine; the `test` stage
 dominates latency because it runs the generated project's real Maven test suite). Full reports, with
-decision lineage and the audit trail, are in [`examples/`](../examples).
+decision lineage, the audit trail, the engineering summary and the requirements traceability matrix, are in
+[`examples/`](../examples).
 
 ---
 

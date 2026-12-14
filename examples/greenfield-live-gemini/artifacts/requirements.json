@@ -1,0 +1,134 @@
+{
+  "title" : "Production-Ready URL Shortener Service with Click Analytics",
+  "problemStatement" : "Design and implement a production-ready, internet-safe HTTP URL shortener service in Java 17 and Spring Boot 3. The service must allow clients to create short links for validated public HTTP/HTTPS URLs while issuing a per-link secret management token, redirect visitors via short codes while durably recording every click's UTC timestamp and referrer, expose token-protected endpoints for link lookup, deletion, and click analytics (total clicks, daily UTC counts, top referrers, recent clicks), enforce SSRF/redirect abuse defenses and IP-based creation flood rate limiting, and expose health checks using only policy-approved Maven dependencies.",
+  "changeType" : "GREENFIELD",
+  "functional" : [ {
+    "id" : "FR-1",
+    "text" : "Provide an HTTP endpoint to submit a long target URL and create a short link with a unique URL-safe short code (e.g., Base62, at least 7 characters generated securely with collision retry) and return the short code, full short URL, original URL, UTC creation timestamp, and a one-time secret management token.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-2",
+    "text" : "Validate submitted target URLs: require valid http or https scheme, maximum length of 2048 characters, valid host, no embedded credentials, no self-referential shortener host, and rejection of localhost, loopback, private, link-local, multicast, or cloud-metadata IP addresses.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-3",
+    "text" : "Provide a public redirect endpoint (GET /{code}) that resolves an active short code and responds with HTTP 302 Found and Location set to the original URL, plus Cache-Control headers preventing client/proxy caching.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-4",
+    "text" : "Return HTTP 404 Not Found when a requested short code does not exist or has been deleted, ensuring reserved paths (such as /api/** and /actuator/**) cannot collide with short codes.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-5",
+    "text" : "Durably persist a click event for every successful redirect containing the link identifier, UTC event timestamp, and sanitized HTTP Referer header (truncated to a safe maximum length, or recorded as null/direct when missing).",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-6",
+    "text" : "Provide a link lookup endpoint protected by the per-link secret management token that returns the link's short code, short URL, target URL, and UTC creation timestamp.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-7",
+    "text" : "Provide a link deletion endpoint protected by the per-link secret management token that permanently removes the short link and its associated click events so subsequent redirects and lookups return HTTP 404.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-8",
+    "text" : "Provide a per-link click analytics endpoint protected by the per-link secret management token returning: total click count, clicks per UTC calendar day, top referrers with click counts, and most recent click events with their UTC timestamps and referrers.",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-9",
+    "text" : "Expose deployment health checks (liveness/readiness including database connectivity) via Spring Boot Actuator (/actuator/health).",
+    "priority" : "MUST"
+  }, {
+    "id" : "FR-10",
+    "text" : "Expose operational metrics (link creations, redirects, rate-limit rejections, validation failures) via Micrometer and Actuator.",
+    "priority" : "SHOULD"
+  } ],
+  "nonFunctional" : [ {
+    "id" : "NFR-1",
+    "text" : "Security - Token Protection: Generate per-link management tokens using SecureRandom (>= 128 bits of entropy), store only cryptographic hashes (SHA-256) in the database, and verify tokens using constant-time comparison.",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-2",
+    "text" : "Security - SSRF and Open-Redirect Hardening: Never issue server-side HTTP fetches to user-supplied URLs; sanitize Location and Referer handling against CRLF/header injection; include defensive HTTP security headers (X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy).",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-3",
+    "text" : "Abuse & Flood Protection: Enforce configurable IP-based rate limiting on link creation (returning HTTP 429 with Retry-After) with bounded memory usage so attacker IP churn cannot exhaust heap memory, and enforce request body size limits.",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-4",
+    "text" : "Durability & Data Integrity: Persist links and click events atomically in a durable relational store (file-backed H2 by default via standard JDBC/JPA configuration) with appropriate indexes on short code and (link_id, clicked_at) for fast redirects and analytics queries.",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-5",
+    "text" : "Policy & Stack Compliance: Build on Java 17, Spring Boot 3, Maven, and JUnit 5 using exclusively allowlisted Maven dependencies without modifying protected repository paths.",
+    "priority" : "MUST"
+  }, {
+    "id" : "NFR-6",
+    "text" : "Observability & Error Handling: Return consistent, structured JSON error responses (without stack traces or internal secrets) across validation, authentication, not-found, rate-limit, and unexpected error paths.",
+    "priority" : "SHOULD"
+  }, {
+    "id" : "NFR-7",
+    "text" : "Concurrency & Performance: Ensure short-code generation, click recording, and rate limiting are thread-safe under concurrent load without lost click counts or duplicate short codes.",
+    "priority" : "SHOULD"
+  } ],
+  "ambiguities" : [ {
+    "id" : "AMB-2",
+    "question" : "Should short-link redirection use HTTP 302 Found (temporary) or HTTP 301 Moved Permanently?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "Use HTTP 302 Found with Cache-Control: no-store, no-cache, must-revalidate so browsers and proxies do not cache redirects and bypass click tracking."
+  }, {
+    "id" : "AMB-3",
+    "question" : "What default and maximum item limits should apply to topReferrers and recentClicks in the analytics response?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "Default topReferrers to top 10 entries and recentClicks to the 20 most recent click events, allowing optional bounded query parameters (e.g., topLimit and recentLimit up to 100)."
+  }, {
+    "id" : "AMB-4",
+    "question" : "What exact rate-limit threshold and window should protect the link creation endpoint against floods?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "Enforce a configurable per-IP token-bucket/sliding-window rate limit defaulting to 20 link creations per minute per client IP, returning HTTP 429 with Retry-After."
+  }, {
+    "id" : "AMB-5",
+    "question" : "Should links expire automatically after a TTL, and should deletion permanently purge associated click analytics?",
+    "severity" : "NON_BLOCKING",
+    "proposedAssumption" : "Delete links strictly via hard delete (cascading to click events) upon DELETE request, with no automatic TTL expiration unless specified later."
+  } ],
+  "outOfScope" : [ "User registration, login sessions, OAuth2/OIDC identity integration, and multi-link user dashboards.", "Web UI / HTML frontend pages (service exposes REST JSON APIs and HTTP redirect endpoints).", "Custom vanity aliases, QR code generation, and link target editing/updating after creation.", "Geo-IP enrichment or User-Agent device/browser fingerprinting in click analytics.", "Distributed multi-node Redis rate limiting or external message brokers (disallowed by Maven dependency allowlist)." ],
+  "acceptanceCriteria" : [ "AC-1: POST /api/v1/links with a valid public http/https URL returns HTTP 201 Created containing the generated short code, full short URL, original target URL, creation timestamp in UTC (ISO-8601), and a high-entropy per-link secret management token.", "AC-2: POST /api/v1/links rejects malformed URLs, URLs exceeding 2048 characters, non-http/https schemes (such as javascript:, data:, file:, ftp:), URLs targeting localhost, loopback, link-local, private RFC1918/RFC4193 IP ranges, cloud metadata addresses (169.254.169.254), or the service's own base host with HTTP 400 Bad Request.", "AC-3: The service never performs outbound network requests to the submitted target URL during creation or redirection, preventing server-side request forgery (SSRF).", "AC-4: GET /{code} for an existing active short code returns HTTP 302 Found with the Location header set to the exact validated original URL and Cache-Control headers preventing browser caching so every visit is tracked.", "AC-5: Every successful GET /{code} redirect durably records a click event containing the link reference, UTC timestamp, and sanitized Referer header value (or null/direct indicator when absent).", "AC-6: GET /{code} for a non-existent or previously deleted short code returns HTTP 404 Not Found and does not record a click event.", "AC-7: GET /api/v1/links/{code} with a valid per-link management token (via Authorization: Bearer <token> or X-Management-Token header) returns HTTP 200 OK with link metadata (code, shortUrl, targetUrl, createdAt) without exposing the raw secret token.", "AC-8: GET /api/v1/links/{code}/analytics with a valid per-link management token returns HTTP 200 OK containing totalClicks, clicksPerDay (grouped by UTC date YYYY-MM-DD), topReferrers (ordered by click count descending), and recentClicks (ordered by timestamp descending with UTC timestamp and referrer).", "AC-9: DELETE /api/v1/links/{code} with a valid per-link management token deletes the link (and its associated analytics data), returns HTTP 204 No Content, and subsequent GET /{code} or management requests return HTTP 404 Not Found.", "AC-10: Requests to GET /api/v1/links/{code}, GET /api/v1/links/{code}/analytics, or DELETE /api/v1/links/{code} with a missing or invalid management token for an existing link return HTTP 401 Unauthorized or HTTP 403 Forbidden.", "AC-11: Exceeding the configured link-creation rate limit from a single client IP returns HTTP 429 Too Many Requests with a Retry-After header.", "AC-12: Stored links and recorded click events persist across application restarts when using the configured durable file-backed datasource.", "AC-13: GET /actuator/health returns HTTP 200 OK with status UP when the application and database connection are healthy." ],
+  "decisions" : [ {
+    "id" : "D-REQ-1",
+    "statement" : "Issue a cryptographically random per-link secret management token once upon link creation and require it via header authentication for link lookup, analytics, and deletion; store only a SHA-256 hash of the token at rest.",
+    "rationale" : "Directly incorporates human clarification AMB-1 while keeping link creation frictionless and ensuring only the creator holding the per-link secret token can inspect metadata, view analytics, or delete the link.",
+    "alternatives" : [ "Global API key shared by all callers (rejected: contradicts human clarification AMB-1 and fails to isolate tenants/users per link).", "Full user account registration and OAuth2/JWT login (rejected: contradicts human clarification AMB-1 and adds unnecessary complexity and dependencies)." ],
+    "assumption" : false,
+    "confidence" : 1.0
+  }, {
+    "id" : "D-REQ-2",
+    "statement" : "Perform redirects using HTTP 302 Found with explicit anti-caching headers.",
+    "rationale" : "The specification requires every redirect to be recorded as a click event; temporary 302 redirects with no-store cache directives guarantee repeat visits hit the server.",
+    "alternatives" : [ "HTTP 301 Moved Permanently (rejected: browsers cache 301 redirects indefinitely, causing subsequent visits to skip the service and breaking mandatory click recording)." ],
+    "assumption" : true,
+    "confidence" : 0.95
+  }, {
+    "id" : "D-REQ-3",
+    "statement" : "Use Spring Data JPA / JDBC with file-backed H2 configured via externalized Spring datasource properties for durable runtime persistence, and in-memory H2 for automated tests.",
+    "rationale" : "H2 is the only relational database engine on the approved Maven allowlist; configuring H2 in file-backed mode (with AUTO_SERVER/durable file path configurable via environment properties and schema initialization) satisfies durable persistence while strictly complying with organisation dependency policy.",
+    "alternatives" : [ "PostgreSQL/MySQL driver dependency (rejected: neither driver is in the organisation Maven dependency allowlist).", "In-memory H2 database (rejected for production runtime: loses data on restart, violating durable storage requirement; reserved for isolated tests)." ],
+    "assumption" : true,
+    "confidence" : 0.9
+  }, {
+    "id" : "D-REQ-4",
+    "statement" : "Implement a thread-safe in-memory per-IP rate limiter with configurable window, burst capacity, and bounded eviction to protect link creation against floods.",
+    "rationale" : "Organisation policy explicitly mandates implementing small utilities such as rate limiters in-house rather than introducing non-allowlisted dependencies.",
+    "alternatives" : [ "Bucket4j or Resilience4j rate limiter (rejected: outside the approved Maven dependency allowlist).", "Unthrottled link creation (rejected: violates requirement to protect against creation floods)." ],
+    "assumption" : true,
+    "confidence" : 0.92
+  }, {
+    "id" : "D-REQ-5",
+    "statement" : "Validate target URLs syntactically and semantically without making outbound HTTP connections: allow only http and https schemes, enforce max length of 2048 chars, disallow embedded userinfo credentials, disallow self-redirects to the service host, and block localhost, loopback, link-local, private IP literals, and resolved internal/metadata addresses.",
+    "rationale" : "Internet-facing URL shorteners are prime targets for open-redirect phishing loops, XSS schemes, and internal network/metadata redirection attacks.",
+    "alternatives" : [ "Perform outbound HTTP validation/preview check against target URL (rejected: introduces direct SSRF vulnerability and latency).", "Allow arbitrary URI schemes or private IP destinations (rejected: enables XSS via javascript:/data: URIs and internal network probing via browser redirects)." ],
+    "assumption" : false,
+    "confidence" : 0.97
+  } ]
+}

@@ -6,7 +6,9 @@
     "dependsOn" : [ ],
     "files" : [ "pom.xml", "src/main/resources/application.properties", "src/main/resources/schema.sql", "src/main/java/dev/agentic/shortener/ShortenerApplication.java", "src/main/java/dev/agentic/shortener/config/ShortenerProperties.java", "src/main/java/dev/agentic/shortener/config/ClockConfig.java" ],
     "acceptanceCriteria" : [ "Application context starts", "Configuration is validated at startup" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "NFR-6" ]
   }, {
     "id" : "T2",
     "title" : "Domain model and persistence",
@@ -14,7 +16,9 @@
     "dependsOn" : [ "T1" ],
     "files" : [ "src/main/java/dev/agentic/shortener/domain/Link.java", "src/main/java/dev/agentic/shortener/domain/LinkStats.java", "src/main/java/dev/agentic/shortener/domain/LinkNotFoundException.java", "src/main/java/dev/agentic/shortener/domain/InvalidUrlException.java", "src/main/java/dev/agentic/shortener/domain/CodeSpaceExhaustedException.java", "src/main/java/dev/agentic/shortener/repository/LinkRepository.java" ],
     "acceptanceCriteria" : [ "Insert never overwrites (duplicate key surfaces)", "Stats aggregates by day and referrer" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "FR-1", "FR-3", "FR-4", "FR-5" ]
   }, {
     "id" : "T3",
     "title" : "Code generation and URL safety",
@@ -22,7 +26,9 @@
     "dependsOn" : [ "T1" ],
     "files" : [ "src/main/java/dev/agentic/shortener/service/CodeGenerator.java", "src/main/java/dev/agentic/shortener/service/UrlValidator.java", "src/test/java/dev/agentic/shortener/UrlValidatorTest.java", "src/test/java/dev/agentic/shortener/CodeGeneratorTest.java" ],
     "acceptanceCriteria" : [ "Unsafe URLs rejected (javascript:, localhost, private ranges, metadata IP, credentials, self-links)", "10k generated codes are unique and base62" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "NFR-1", "NFR-3" ]
   }, {
     "id" : "T4",
     "title" : "Link service",
@@ -30,7 +36,9 @@
     "dependsOn" : [ "T2", "T3" ],
     "files" : [ "src/main/java/dev/agentic/shortener/service/LinkService.java", "src/test/java/dev/agentic/shortener/LinkServiceTest.java" ],
     "acceptanceCriteria" : [ "Collision retries with a new code", "Gives up after 5 attempts with a 503-mapped error" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "FR-1", "FR-3", "FR-4", "FR-5", "NFR-3" ]
   }, {
     "id" : "T5",
     "title" : "REST API, redirect and health",
@@ -38,7 +46,9 @@
     "dependsOn" : [ "T4" ],
     "files" : [ "src/main/java/dev/agentic/shortener/web/LinkDtos.java", "src/main/java/dev/agentic/shortener/web/LinkController.java", "src/main/java/dev/agentic/shortener/web/RedirectController.java", "src/main/java/dev/agentic/shortener/web/HealthController.java", "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java", "src/test/java/dev/agentic/shortener/LinkApiIntegrationTest.java", "src/test/resources/application.properties" ],
     "acceptanceCriteria" : [ "create→redirect→stats→delete flow passes end to end", "Invalid input returns 400 problem+json", "Unknown code returns 404" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "FR-1", "FR-2", "FR-3", "FR-4", "FR-5", "FR-6", "NFR-4" ]
   }, {
     "id" : "T6",
     "title" : "Rate limiting and request tracing",
@@ -46,7 +56,9 @@
     "dependsOn" : [ "T5" ],
     "files" : [ "src/main/java/dev/agentic/shortener/web/RateLimitFilter.java", "src/main/java/dev/agentic/shortener/web/RequestIdFilter.java", "src/test/java/dev/agentic/shortener/RateLimitIntegrationTest.java" ],
     "acceptanceCriteria" : [ "Creation beyond capacity returns 429 with Retry-After", "Reads and redirects are not throttled", "X-Request-Id is echoed" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "NFR-2", "NFR-5" ]
   } ],
   "decisions" : [ {
     "id" : "D-PLAN-1",

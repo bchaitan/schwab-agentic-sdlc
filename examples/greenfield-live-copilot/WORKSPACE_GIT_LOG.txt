@@ -1,0 +1,75 @@
+56ac1e2 docs (run greenfield-mxnjemmw-18f8, attempt 1)
+
+ CHANGELOG.md          |  24 ++++++++++
+ README.md             | 107 ++++++++++++++++++++++++++++++++++++++++++--
+ docs/api.md           | 121 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ docs/configuration.md |  37 +++++++++++++++
+ 4 files changed, 285 insertions(+), 4 deletions(-)
+bc65955 implement (run greenfield-mxnjemmw-18f8, attempt 2)
+
+ README.md                                          |  34 ++++
+ pom.xml                                            |  58 ++++++
+ .../example/shortener/UrlShortenerApplication.java |  14 ++
+ .../com/example/shortener/config/AppConfig.java    |  17 ++
+ .../example/shortener/config/AppProperties.java    |  30 +++
+ .../com/example/shortener/config/FilterConfig.java |  47 +++++
+ .../java/com/example/shortener/domain/Click.java   |  53 ++++++
+ .../java/com/example/shortener/domain/Link.java    |  61 ++++++
+ .../shortener/repository/ClickRepository.java      |  40 ++++
+ .../shortener/repository/LinkRepository.java       |  14 ++
+ .../shortener/service/AnalyticsService.java        | 108 +++++++++++
+ .../com/example/shortener/service/AppMetrics.java  |  44 +++++
+ .../example/shortener/service/ClickService.java    |  46 +++++
+ .../example/shortener/service/HostResolver.java    |   9 +
+ .../shortener/service/InMemoryRateLimiter.java     |  68 +++++++
+ .../shortener/service/InvalidRequestException.java |   8 +
+ .../shortener/service/InvalidUrlException.java     |   8 +
+ .../shortener/service/IpAddressClassifier.java     | 197 ++++++++++++++++++++
+ .../shortener/service/LinkNotFoundException.java   |   8 +
+ .../com/example/shortener/service/LinkService.java | 103 +++++++++++
+ .../shortener/service/ReferrerSanitizer.java       |  52 ++++++
+ .../shortener/service/ShortCodeGenerator.java      |  38 ++++
+ .../shortener/service/SystemHostResolver.java      |  18 ++
+ .../example/shortener/service/UrlValidator.java    | 121 ++++++++++++
+ .../example/shortener/web/AnalyticsController.java |  32 ++++
+ .../com/example/shortener/web/ApiKeyFilter.java    |  48 +++++
+ .../example/shortener/web/ClientIpResolver.java    |  47 +++++
+ .../example/shortener/web/CreateLinkRequest.java   |   9 +
+ .../example/shortener/web/CreateLinkResponse.java  |   6 +
+ .../com/example/shortener/web/ErrorResponse.java   |   4 +
+ .../shortener/web/GlobalExceptionHandler.java      |  97 ++++++++++
+ .../com/example/shortener/web/JsonErrorWriter.java |  27 +++
+ .../com/example/shortener/web/LinkController.java  |  48 +++++
+ .../com/example/shortener/web/LinkResponse.java    |   6 +
+ .../com/example/shortener/web/RateLimitFilter.java |  57 ++++++
+ .../example/shortener/web/RedirectController.java  |  50 +++++
+ .../shortener/web/SecurityHeadersFilter.java       |  30 +++
+ src/main/resources/application.yml                 |  48 +++++
+ src/main/resources/schema.sql                      |  19 ++
+ .../shortener/config/AppPropertiesTest.java        |  40 ++++
+ .../shortener/it/FullFlowIntegrationTest.java      | 205 +++++++++++++++++++++
+ .../shortener/it/HealthIntegrationTest.java        |  53 ++++++
+ .../shortener/it/PersistenceRestartTest.java       |  57 ++++++
+ .../shortener/it/RateLimitIntegrationTest.java     |  60 ++++++
+ .../shortener/it/TestHostResolverConfig.java       |  24 +++
+ .../it/ValidationAndErrorsIntegrationTest.java     | 107 +++++++++++
+ .../shortener/repository/RepositoryTest.java       | 154 ++++++++++++++++
+ .../shortener/service/AnalyticsServiceTest.java    | 133 +++++++++++++
+ .../shortener/service/ClickServiceTest.java        |  71 +++++++
+ .../shortener/service/InMemoryRateLimiterTest.java | 134 ++++++++++++++
+ .../shortener/service/IpAddressClassifierTest.java |  56 ++++++
+ .../example/shortener/service/LinkServiceTest.java | 144 +++++++++++++++
+ .../shortener/service/ReferrerSanitizerTest.java   |  45 +++++
+ .../shortener/service/ShortCodeGeneratorTest.java  |  36 ++++
+ .../shortener/service/UrlValidatorTest.java        |  91 +++++++++
+ .../shortener/web/AnalyticsControllerTest.java     |  91 +++++++++
+ .../example/shortener/web/ApiKeyFilterTest.java    |  73 ++++++++
+ .../shortener/web/ClientIpResolverTest.java        |  52 ++++++
+ .../shortener/web/GlobalExceptionHandlerTest.java  | 103 +++++++++++
+ .../example/shortener/web/LinkControllerTest.java  | 107 +++++++++++
+ .../example/shortener/web/RateLimitFilterTest.java |  69 +++++++
+ .../shortener/web/RedirectControllerTest.java      |  86 +++++++++
+ .../shortener/web/SecurityHeadersFilterTest.java   |  33 ++++
+ src/test/resources/application-test.yml            |  11 ++
+ 64 files changed, 3759 insertions(+)
+73519f8 baseline: workspace seeded

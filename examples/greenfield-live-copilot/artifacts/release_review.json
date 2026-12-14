@@ -1,0 +1,32 @@
+{
+  "recommendation" : "READY FOR HUMAN SIGN-OFF",
+  "overallRisk" : "MEDIUM",
+  "checklist" : [ {
+    "item" : "No blocking ambiguity left open",
+    "ok" : true,
+    "evidence" : "5 ambiguities reviewed, 0 answered by a human"
+  }, {
+    "item" : "Every task has acceptance criteria",
+    "ok" : true,
+    "evidence" : "14 tasks"
+  }, {
+    "item" : "Build and tests pass",
+    "ok" : true,
+    "evidence" : "143/143 passed in 5839 ms"
+  }, {
+    "item" : "No HIGH security/compliance findings",
+    "ok" : true,
+    "evidence" : "0 HIGH, 0 MEDIUM"
+  }, {
+    "item" : "Documentation updated",
+    "ok" : true,
+    "evidence" : "[README.md, CHANGELOG.md, docs/api.md, docs/configuration.md]"
+  }, {
+    "item" : "Changelog entry present",
+    "ok" : true,
+    "evidence" : "CHANGELOG.md"
+  } ],
+  "openAssumptions" : [ "AMB-1: No user accounts exist. Management endpoints (lookup, analytics, delete) are protected by a single static admin API key supplied via environment variable (X-API-Key header); if unset, management endpoints are disabled (return 403) so nothing is exposed unauthenticated by default. Creation and redirect are public.", "AMB-2: 302, so browsers do not cache and every visit is recorded as a click.", "AMB-3: Keep all clicks until the link is deleted; no bot filtering; every redirect counts.", "AMB-4: Configured via property app.base-url (env APP_BASE_URL), defaulting to http://localhost:8080.", "AMB-5: No domain allowlist; only the scheme and SSRF/private-address checks apply.", "D-REQ-1: Protect management endpoints with a static API key from environment; disabled when unset.", "D-REQ-2: Use HTTP 302 for redirects.", "D-REQ-5: Store data in a relational DB with schema.sql; H2 file for default, configurable URL for production.", "D-REQ-6: Click recording is synchronous in the redirect path, with failures caught, logged and metered.", "D-DES-3: Adopt AMB-1 assumption: management endpoints need X-API-Key from env APP_ADMIN_API_KEY; if unset they return 403; key compared in constant time; key never logged.", "D-DES-8: ClickService.record runs synchronously in a separate REQUIRES_NEW transaction after the link lookup, wrapped in try/catch; failures are logged without IP or URL and increment the clicks.record.failures counter; the redirect still returns 302.", "D-DES-9: Schema is managed with schema.sql using portable CREATE TABLE IF NOT EXISTS and spring.sql.init.mode=always; Hibernate ddl-auto=none. H2 file default is jdbc:h2:file:./data/shortener, overridable with SPRING_DATASOURCE_URL, USERNAME and PASSWORD env vars. Tests use in-memory H2.", "D-DES-11: Implement the optional expiry (FR-14) minimally: nullable expires_at on links, validated as a future instant at creation; expired links return 404 on redirect and lookup.", "D-PLAN-5: The in-memory rate limiter fails closed when the key map is at maxEntries after eviction of expired windows: new keys are rejected with the remaining window as Retry-After.", "D-PLAN-6: A host that does not resolve at creation time is rejected with 400 (InvalidUrlException).", "D-PLAN-7: Expired and unknown links give 404 for redirect, lookup and analytics, via LinkService.getActive. DELETE uses a lookup that ignores expiry, so expired links can still be deleted.", "D-PLAN-9: The actuator metrics endpoint stays exposed (health, info, metrics) without the API key. Only counters without PII are published." ],
+  "risks" : [ "DNS rebinding or later DNS change can make a validated hostname point to a private address after creation; mitigated only at creation time since the service never fetches targets (accepted residual risk).", "In-memory rate limiter is per-instance and lost on restart; ineffective across multiple instances (documented limitation). Memory growth from many IPs is bounded by eviction and a size cap.", "Misconfigured trusted-proxy setting either lets clients spoof X-Forwarded-For (bypassing the limiter) or makes all clients share the proxy IP (throttling everyone).", "Single static admin API key: no rotation or per-user audit, and a leaked key permits deletion and analytics access. Rotation requires a redeploy.", "H2 is the only allowlisted DB driver; a production RDBMS needs a driver dependency, which requires a human-approved allowlist change. H2 file mode is not suited to multi-instance deployments.", "schema.sql with IF NOT EXISTS has no versioned migrations; later schema changes need careful manual handling.", "Synchronous click insert adds write latency on the redirect path and could threaten the 50 ms p95 under DB contention; a click write failure loses that click (counted in a metric).", "Public creation endpoint can be used to host phishing or malware links since there is no domain allowlist or reputation check (AMB-5); abuse relies on rate limiting and deletion.", "Short link analytics and deletion require the API key, so there is no per-creator access; creators cannot manage their own links (out of scope without accounts).", "Date-bucketing SQL for UTC may differ across RDBMS; tests run only on H2, so portability is not verified.", "Referer header is attacker-controlled; top-referrer stats can be polluted by spoofed values." ],
+  "diffStat" : "67 files changed, 4040 insertions(+)"
+}

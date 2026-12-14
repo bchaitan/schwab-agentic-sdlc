@@ -6,7 +6,9 @@
     "dependsOn" : [ ],
     "files" : [ "src/main/java/dev/agentic/shortener/config/ShortenerProperties.java", "src/main/resources/application.properties", "src/test/resources/application.properties", "src/main/java/dev/agentic/shortener/domain/ClickEvent.java", "src/main/java/dev/agentic/shortener/repository/LinkRepository.java", "src/test/java/dev/agentic/shortener/UrlValidatorTest.java", "src/test/java/dev/agentic/shortener/CodeGeneratorTest.java" ],
     "acceptanceCriteria" : [ "Configuration validated at startup", "Batch insert writes N events in one round trip" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "FR-5", "NFR-2" ]
   }, {
     "id" : "T2",
     "title" : "ClickRecorder with retry and backoff",
@@ -14,7 +16,9 @@
     "dependsOn" : [ "T1" ],
     "files" : [ "src/main/java/dev/agentic/shortener/service/ClickRecorder.java", "src/main/java/dev/agentic/shortener/ShortenerApplication.java", "src/test/java/dev/agentic/shortener/MutableClock.java", "src/test/java/dev/agentic/shortener/ClickRecorderTest.java" ],
     "acceptanceCriteria" : [ "Failed flush keeps events and retries after backoff", "record() never throws; overflow increments dropped" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "FR-1", "FR-5", "NFR-3" ]
   }, {
     "id" : "T3",
     "title" : "Resilient resolve with cache fallback",
@@ -22,7 +26,9 @@
     "dependsOn" : [ "T2" ],
     "files" : [ "src/main/java/dev/agentic/shortener/service/LinkCache.java", "src/main/java/dev/agentic/shortener/service/LinkService.java", "src/main/java/dev/agentic/shortener/domain/ServiceUnavailableException.java", "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java", "src/test/java/dev/agentic/shortener/RedirectResilienceTest.java", "src/test/java/dev/agentic/shortener/LinkServiceTest.java", "src/test/java/dev/agentic/shortener/LinkApiIntegrationTest.java" ],
     "acceptanceCriteria" : [ "Redirect works with analytics store down", "Hot link redirects with DB down", "Uncached link → 503", "Deleted link not served from cache" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "FR-2", "FR-4", "NFR-1", "NFR-2" ]
   }, {
     "id" : "T4",
     "title" : "Readiness detail and ops endpoint",
@@ -30,7 +36,9 @@
     "dependsOn" : [ "T2", "T3" ],
     "files" : [ "src/main/java/dev/agentic/shortener/web/HealthController.java", "src/main/java/dev/agentic/shortener/web/OpsController.java" ],
     "acceptanceCriteria" : [ "/readyz shows analytics status", "Ops endpoint returns buffer and cache metrics" ],
-    "risk" : "LOW"
+    "risk" : "LOW",
+    "provides" : null,
+    "requirements" : [ "FR-3", "NFR-3" ]
   } ],
   "decisions" : [ {
     "id" : "D-PLAN-1",

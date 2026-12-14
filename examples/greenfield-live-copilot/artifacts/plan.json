@@ -1,0 +1,193 @@
+{
+  "tasks" : [ {
+    "id" : "T1",
+    "title" : "Project scaffolding, config properties, shared beans",
+    "description" : "Create pom.xml with allowlisted dependencies only, the Spring Boot main class, application.yml, AppProperties, AppConfig and the test profile config.",
+    "dependsOn" : [ ],
+    "files" : [ "pom.xml", "src/main/java/com/example/shortener/UrlShortenerApplication.java", "src/main/java/com/example/shortener/config/AppProperties.java", "src/main/java/com/example/shortener/config/AppConfig.java", "src/main/resources/application.yml", "src/test/resources/application-test.yml", "src/test/java/com/example/shortener/config/AppPropertiesTest.java" ],
+    "acceptanceCriteria" : [ "pom.xml contains only allowlisted artifactIds: spring-boot-starter-web, -validation, -data-jpa, -actuator, micrometer-core, h2, spring-boot-starter-test", "application.yml sets the H2 file URL from SPRING_DATASOURCE_URL (default jdbc:h2:file:./data/shortener), spring.sql.init.mode=always, ddl-auto=none, open-in-view=false, hibernate.jdbc.time_zone=UTC, server.shutdown=graceful, error.include-stacktrace/message=never, health probes enabled, readiness group includes db, exposure limited to health,info,metrics, and app.* values mapped from env (APP_BASE_URL, APP_ADMIN_API_KEY, APP_TRUSTED_PROXY, APP_RATE_LIMIT_PER_MINUTE)", "application-test.yml uses in-memory H2, admin key 'test-admin-key' and a high rate limit", "AppPropertiesTest verifies the default values (perMinute=10, codeLength=8, maxUrlLength=2048)", "mvn test compiles and passes" ],
+    "risk" : "LOW",
+    "provides" : [ "com.example.shortener.UrlShortenerApplication: @SpringBootApplication @ConfigurationPropertiesScan; static void main(String[] args)", "com.example.shortener.config.AppProperties: record AppProperties(String baseUrl, String adminApiKey, RateLimit rateLimit, boolean trustedProxy, int maxUrlLength, int referrerMaxLength, int codeLength, Analytics analytics) with @ConfigurationProperties(\"app\") and @DefaultValue defaults (baseUrl=http://localhost:8080, adminApiKey=null, maxUrlLength=2048, referrerMaxLength=2048, codeLength=8); nested record RateLimit(int perMinute, int maxEntries) defaults 10/100000; nested record Analytics(int defaultDays, int maxRangeDays, int defaultTopN, int maxTopN, int defaultRecent, int maxRecent) defaults 30/366/10/100/20/100", "com.example.shortener.config.AppConfig: @Configuration @EnableScheduling; @Bean java.time.Clock clock() returning Clock.systemUTC()" ]
+  }, {
+    "id" : "T2",
+    "title" : "Domain entities, repositories and schema.sql",
+    "description" : "JPA entities Link and Click, Spring Data repositories with aggregate queries, and the idempotent schema with indexes. Includes @DataJpaTest coverage.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/com/example/shortener/domain/Link.java", "src/main/java/com/example/shortener/domain/Click.java", "src/main/java/com/example/shortener/repository/LinkRepository.java", "src/main/java/com/example/shortener/repository/ClickRepository.java", "src/main/resources/schema.sql", "src/test/java/com/example/shortener/repository/RepositoryTest.java" ],
+    "acceptanceCriteria" : [ "schema.sql creates links(id identity PK, code VARCHAR(32) NOT NULL UNIQUE, original_url VARCHAR(2048) NOT NULL, created_at TIMESTAMP NOT NULL, expires_at TIMESTAMP NULL) and clicks(id identity PK, link_id FK ON DELETE CASCADE, clicked_at TIMESTAMP NOT NULL, referrer VARCHAR(2048) NULL) with CREATE ... IF NOT EXISTS, plus indexes on clicks(link_id, clicked_at) and clicks(link_id, referrer)", "Duplicate code insert violates the unique constraint (test asserts DataIntegrityViolationException)", "dailyCounts buckets by UTC date and respects the half-open range; topReferrers groups null as 'direct' and orders by count desc", "deleteByLinkId removes only that link's clicks", "Instants round-trip unchanged in UTC" ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.example.shortener.domain.Link: JPA entity, protected Link(); public Link(String code, String originalUrl, Instant createdAt, Instant expiresAt); Long getId(); String getCode(); String getOriginalUrl(); Instant getCreatedAt(); Instant getExpiresAt()", "com.example.shortener.domain.Click: JPA entity, protected Click(); public Click(long linkId, Instant clickedAt, String referrer); Long getId(); long getLinkId(); Instant getClickedAt(); String getReferrer()", "com.example.shortener.repository.LinkRepository: interface extends JpaRepository<Link,Long>; Optional<Link> findByCode(String code); boolean existsByCode(String code)", "com.example.shortener.repository.ClickRepository: interface extends JpaRepository<Click,Long>; long countByLinkId(long linkId); List<Click> findByLinkIdOrderByClickedAtDescIdDesc(long linkId, Pageable pageable); @Modifying @Query int deleteByLinkId(long linkId); List<Object[]> dailyCounts(long linkId, Instant fromInclusive, Instant toExclusive) -> rows [java.sql.Date day, Number count] ordered by day asc; List<Object[]> topReferrers(long linkId, int limit) -> rows [String referrer (null mapped to 'direct' via COALESCE), Number count] ordered by count desc then referrer asc" ]
+  }, {
+    "id" : "T3",
+    "title" : "Error model, exceptions and global exception handler",
+    "description" : "ErrorResponse record, JSON error writer for filters, domain exceptions and a @RestControllerAdvice. Responses never include stack traces.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/com/example/shortener/service/InvalidUrlException.java", "src/main/java/com/example/shortener/service/InvalidRequestException.java", "src/main/java/com/example/shortener/service/LinkNotFoundException.java", "src/main/java/com/example/shortener/web/ErrorResponse.java", "src/main/java/com/example/shortener/web/JsonErrorWriter.java", "src/main/java/com/example/shortener/web/GlobalExceptionHandler.java", "src/test/java/com/example/shortener/web/GlobalExceptionHandlerTest.java" ],
+    "acceptanceCriteria" : [ "Each mapped exception yields JSON {status,error,message} with the right status and code", "A 500 body contains neither the exception message nor a stack trace; the exception is logged server-side", "Validation messages do not echo the full submitted URL" ],
+    "risk" : "LOW",
+    "provides" : [ "com.example.shortener.service.InvalidUrlException extends RuntimeException: InvalidUrlException(String message)", "com.example.shortener.service.InvalidRequestException extends RuntimeException: InvalidRequestException(String message)", "com.example.shortener.service.LinkNotFoundException extends RuntimeException: LinkNotFoundException(String code)", "com.example.shortener.web.ErrorResponse: record ErrorResponse(int status, String error, String message)", "com.example.shortener.web.JsonErrorWriter: @Component JsonErrorWriter(ObjectMapper objectMapper); void write(HttpServletResponse response, int status, String error, String message) throws IOException (sets application/json;charset=UTF-8)", "com.example.shortener.web.GlobalExceptionHandler: @RestControllerAdvice, public no-arg constructor; maps InvalidUrlException/InvalidRequestException/MethodArgumentNotValidException/ConstraintViolationException/HttpMessageNotReadableException/MethodArgumentTypeMismatchException/MissingServletRequestParameterException -> 400 VALIDATION_FAILED; LinkNotFoundException/NoResourceFoundException -> 404 NOT_FOUND; HttpRequestMethodNotSupportedException -> 405 METHOD_NOT_ALLOWED; Exception -> 500 INTERNAL_ERROR with the generic message 'Internal server error'" ]
+  }, {
+    "id" : "T4",
+    "title" : "IP classifier, short-code generator, referrer sanitizer",
+    "description" : "Pure helper components with unit tests.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/com/example/shortener/service/IpAddressClassifier.java", "src/main/java/com/example/shortener/service/ShortCodeGenerator.java", "src/main/java/com/example/shortener/service/ReferrerSanitizer.java", "src/test/java/com/example/shortener/service/IpAddressClassifierTest.java", "src/test/java/com/example/shortener/service/ShortCodeGeneratorTest.java", "src/test/java/com/example/shortener/service/ReferrerSanitizerTest.java" ],
+    "acceptanceCriteria" : [ "Blocked: 127.0.0.1, 10.0.0.1, 172.16.0.1, 192.168.1.1, 169.254.169.254, ::1, fe80::1, fc00::1, ::ffff:10.0.0.1, 0.0.0.0, 100.64.0.1, 240.0.0.1; allowed: 8.8.8.8, 93.184.216.34", "parseNumericHost normalises 2130706433, 0x7f000001, 0177.0.0.1 and 127.1 to 127.0.0.1, and returns null for example.com", "Generated codes match ^[0-9A-Za-z]{8}$ by default, are never shorter than 7, and 10k samples have no duplicates", "Sanitizer returns null for 'javascript:x', control chars and blank; truncates over-long valid values to the max; passes through https://ref.example/a" ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.example.shortener.service.IpAddressClassifier: final class with static utilities; static boolean isBlocked(java.net.InetAddress address) (loopback, any-local, link-local, site-local, multicast, 0.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16 incl. metadata, 192.0.0.0/24, 192.0.2.0/24, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 240.0.0.0/4, fc00::/7, fe80::/10, IPv4-mapped IPv6 judged by the embedded IPv4); static java.net.InetAddress parseNumericHost(String host) returns the address for IPv4 dotted/decimal/octal/hex forms and bracketed or bare IPv6 literals, or null if the host is not an IP literal", "com.example.shortener.service.ShortCodeGenerator: @Component; @Autowired ShortCodeGenerator(AppProperties props); ShortCodeGenerator(int length, java.util.Random random); String generate() returns codeLength base62 chars [0-9A-Za-z] (length clamped to minimum 7) from SecureRandom", "com.example.shortener.service.ReferrerSanitizer: @Component; ReferrerSanitizer(AppProperties props); String sanitize(String raw) returns trimmed value truncated to referrerMaxLength, or null if null/blank/contains control chars/not an absolute http(s) URI" ]
+  }, {
+    "id" : "T5",
+    "title" : "HostResolver and UrlValidator",
+    "description" : "URL validation with SSRF and self-redirect protection and an injectable DNS resolver.",
+    "dependsOn" : [ "T1", "T3", "T4" ],
+    "files" : [ "src/main/java/com/example/shortener/service/HostResolver.java", "src/main/java/com/example/shortener/service/SystemHostResolver.java", "src/main/java/com/example/shortener/service/UrlValidator.java", "src/test/java/com/example/shortener/service/UrlValidatorTest.java" ],
+    "acceptanceCriteria" : [ "Rejects null/blank, length > maxUrlLength, non-absolute URLs, schemes other than http/https (javascript:, file:, ftp:, data:), userinfo, missing host, localhost, *.localhost, *.internal", "Rejects literal blocked IPs in all numeric forms (http://127.0.0.1, http://169.254.169.254, http://10.0.0.1, http://[::1], http://2130706433)", "Rejects a hostname when any resolved address is blocked, and when the host is unresolvable (UnknownHostException)", "Rejects a host equal to the app.base-url host (case-insensitive, default ports normalised)", "Accepts https://example.com/path?q=1 with a stubbed resolver returning a public IP", "Unit tests use a stub HostResolver and make no real DNS calls" ],
+    "risk" : "HIGH",
+    "provides" : [ "com.example.shortener.service.HostResolver: interface; java.net.InetAddress[] resolve(String host) throws java.net.UnknownHostException", "com.example.shortener.service.SystemHostResolver: @Component implements HostResolver; no-arg constructor; delegates to InetAddress.getAllByName", "com.example.shortener.service.UrlValidator: @Component; UrlValidator(AppProperties props, HostResolver resolver); void validate(String url) throws InvalidUrlException" ]
+  }, {
+    "id" : "T6",
+    "title" : "Metrics wrapper and ClickService",
+    "description" : "AppMetrics counters and a ClickService that records clicks in its own transaction and never throws.",
+    "dependsOn" : [ "T1", "T2", "T4" ],
+    "files" : [ "src/main/java/com/example/shortener/service/AppMetrics.java", "src/main/java/com/example/shortener/service/ClickService.java", "src/test/java/com/example/shortener/service/ClickServiceTest.java" ],
+    "acceptanceCriteria" : [ "A successful call persists one Click with clickedAt = clock.instant() and the sanitized referrer (null when absent or invalid)", "When the repository throws, recordClick returns normally and the failure counter increments by 1", "The log line contains no referrer, IP or URL", "Counters are registered under the exact names above" ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.example.shortener.service.AppMetrics: @Component; AppMetrics(io.micrometer.core.instrument.MeterRegistry registry); void linkCreated(); void redirect(); void redirectNotFound(); void clickRecordFailed(); void rateLimitRejected(); counters named links.created, redirects, redirects.not_found, clicks.record.failures, ratelimit.rejections", "com.example.shortener.service.ClickService: @Service; ClickService(ClickRepository clickRepository, org.springframework.transaction.PlatformTransactionManager txManager, java.time.Clock clock, ReferrerSanitizer sanitizer, AppMetrics metrics); void recordClick(long linkId, String rawReferrer) (REQUIRES_NEW via TransactionTemplate; sanitizes the referrer; catches Exception, logs the linkId only, increments clickRecordFailed; never throws)" ]
+  }, {
+    "id" : "T7",
+    "title" : "LinkService",
+    "description" : "Create (with collision retry and expiry), lookup, details and delete, plus short URL building.",
+    "dependsOn" : [ "T1", "T2", "T3", "T4", "T5", "T6" ],
+    "files" : [ "src/main/java/com/example/shortener/service/LinkService.java", "src/test/java/com/example/shortener/service/LinkServiceTest.java" ],
+    "acceptanceCriteria" : [ "Invalid URL throws InvalidUrlException and nothing is saved", "A collision on the first attempt is retried and succeeds; 5 consecutive collisions end in IllegalStateException", "Past or present expiresAt throws InvalidRequestException", "getActive throws for an expired link, using the injected Clock", "delete removes the link and its clicks atomically and throws LinkNotFoundException when absent", "shortUrl handles a base URL with a trailing slash" ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.example.shortener.service.LinkService: @Service; LinkService(LinkRepository linkRepository, ClickRepository clickRepository, UrlValidator urlValidator, ShortCodeGenerator codeGenerator, java.time.Clock clock, AppProperties props, AppMetrics metrics, PlatformTransactionManager txManager); Link create(String url, Instant expiresAt) (validates URL, expiresAt must be in the future else InvalidRequestException, up to 5 attempts each in its own REQUIRES_NEW transaction with saveAndFlush catching DataIntegrityViolationException, then IllegalStateException; increments linkCreated); Link getActive(String code) throws LinkNotFoundException (absent or expired); LinkService.LinkDetails getDetails(String code) throws LinkNotFoundException; void delete(String code) throws LinkNotFoundException (one transaction: deleteByLinkId then delete link; ignores expiry); String shortUrl(String code) = baseUrl without trailing slash + '/' + code; nested record LinkDetails(Link link, long totalClicks)" ]
+  }, {
+    "id" : "T8",
+    "title" : "AnalyticsService",
+    "description" : "Total, per-day, top-referrer and recent-click analytics with validated bounds.",
+    "dependsOn" : [ "T1", "T2", "T3", "T7" ],
+    "files" : [ "src/main/java/com/example/shortener/service/AnalyticsService.java", "src/test/java/com/example/shortener/service/AnalyticsServiceTest.java" ],
+    "acceptanceCriteria" : [ "Rejects from > to, a range over maxRangeDays, topN/recent < 1 or > the max with InvalidRequestException", "Day range is from at 00:00 UTC inclusive to (to+1 day) at 00:00 UTC exclusive; days are sparse and ascending", "Mocked repository rows convert correctly (java.sql.Date to LocalDate, Number to long)", "Top referrers keep the repository order and a null referrer shows as 'direct'", "Recent clicks are newest first, with null referrers shown as null", "total comes from countByLinkId" ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.example.shortener.service.AnalyticsService: @Service; AnalyticsService(LinkService linkService, ClickRepository clickRepository, java.time.Clock clock, AppProperties props); AnalyticsResult analytics(String code, java.time.LocalDate from, java.time.LocalDate to, Integer topN, Integer recent) (null args use defaults: to=today UTC, from=to-(defaultDays-1), topN=10, recent=20; throws LinkNotFoundException, InvalidRequestException)", "nested records: AnalyticsResult(long total, List<DailyCount> clicksPerDay, List<ReferrerCount> topReferrers, List<RecentClick> recentClicks); DailyCount(java.time.LocalDate date, long count); ReferrerCount(String referrer, long count); RecentClick(java.time.Instant clickedAt, String referrer)" ]
+  }, {
+    "id" : "T9",
+    "title" : "InMemoryRateLimiter and ClientIpResolver",
+    "description" : "Fixed-window per-IP limiter and client IP resolution honouring XFF only behind a trusted proxy.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/com/example/shortener/service/InMemoryRateLimiter.java", "src/main/java/com/example/shortener/web/ClientIpResolver.java", "src/test/java/com/example/shortener/service/InMemoryRateLimiterTest.java", "src/test/java/com/example/shortener/web/ClientIpResolverTest.java" ],
+    "acceptanceCriteria" : [ "With a limit of N, the first N calls are allowed and call N+1 is rejected with retryAfterSeconds between 1 and 60", "The window resets after Clock advance of 60 s (test uses a mutable Clock)", "Different keys are independent", "Concurrent test with many threads allows exactly N", "evictExpired removes stale entries; at maxEntries unknown keys are rejected (fail closed)", "XFF is ignored when trustedProxy=false and the last entry is used when true" ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.example.shortener.service.InMemoryRateLimiter: @Component; InMemoryRateLimiter(AppProperties props, java.time.Clock clock); Decision tryAcquire(String key) (atomic compute per key; fixed 60 s window; allowed while count <= perMinute; Retry-After = seconds left in the window, at least 1); @Scheduled(fixedDelay = 60000) void evictExpired(); int size(); nested record Decision(boolean allowed, long retryAfterSeconds)", "com.example.shortener.web.ClientIpResolver: @Component; ClientIpResolver(AppProperties props); String resolve(jakarta.servlet.http.HttpServletRequest request) (remoteAddr, or the last X-Forwarded-For entry when trustedProxy=true and the header is present and non-blank); String anonymize(String ip) returns the first 8 hex chars of SHA-256 for logging" ]
+  }, {
+    "id" : "T10",
+    "title" : "Servlet filters and registration",
+    "description" : "Security headers, rate limit on POST /api/links and API key guard on management endpoints, registered with an explicit order.",
+    "dependsOn" : [ "T1", "T3", "T6", "T9" ],
+    "files" : [ "src/main/java/com/example/shortener/web/SecurityHeadersFilter.java", "src/main/java/com/example/shortener/web/RateLimitFilter.java", "src/main/java/com/example/shortener/web/ApiKeyFilter.java", "src/main/java/com/example/shortener/config/FilterConfig.java", "src/test/java/com/example/shortener/web/RateLimitFilterTest.java", "src/test/java/com/example/shortener/web/ApiKeyFilterTest.java", "src/test/java/com/example/shortener/web/SecurityHeadersFilterTest.java" ],
+    "acceptanceCriteria" : [ "The (N+1)th POST /api/links from the same IP returns 429 with a Retry-After header and a JSON error body; GET requests are not limited", "The filter chain is not continued on rejection", "The API key filter returns 403 when no key is configured, 401 for a missing or wrong key, and passes through for the correct key", "The filters leave POST /api/links, GET /{code} and /actuator/** untouched", "Security headers are present on responses", "Filters are registered exactly once, in the order security headers, rate limit, API key" ],
+    "risk" : "HIGH",
+    "provides" : [ "com.example.shortener.web.SecurityHeadersFilter extends OncePerRequestFilter: public no-arg; sets X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy: no-referrer, Content-Security-Policy: default-src 'none'; Cache-Control: no-store on /api/**", "com.example.shortener.web.RateLimitFilter extends OncePerRequestFilter: RateLimitFilter(InMemoryRateLimiter limiter, ClientIpResolver ipResolver, AppMetrics metrics, JsonErrorWriter errorWriter); applies only to POST /api/links; on rejection responds 429 RATE_LIMITED with Retry-After header, calls metrics.rateLimitRejected(), logs only the anonymized IP", "com.example.shortener.web.ApiKeyFilter extends OncePerRequestFilter: ApiKeyFilter(AppProperties props, JsonErrorWriter errorWriter); applies to /api/links/** for every method (POST /api/links itself is excluded); 403 FORBIDDEN if adminApiKey is blank, 401 UNAUTHORIZED if X-API-Key is missing or wrong (MessageDigest.isEqual on UTF-8 bytes); never logs the key", "com.example.shortener.config.FilterConfig: @Configuration; FilterRegistrationBean<SecurityHeadersFilter> (order 1, /*), FilterRegistrationBean<RateLimitFilter> (order 2, /api/links), FilterRegistrationBean<ApiKeyFilter> (order 3, /api/links/*)" ]
+  }, {
+    "id" : "T11",
+    "title" : "Link and redirect controllers with DTOs",
+    "description" : "POST/GET/DELETE /api/links and GET /{code} redirect, tested with standalone MockMvc.",
+    "dependsOn" : [ "T1", "T3", "T6", "T7" ],
+    "files" : [ "src/main/java/com/example/shortener/web/CreateLinkRequest.java", "src/main/java/com/example/shortener/web/CreateLinkResponse.java", "src/main/java/com/example/shortener/web/LinkResponse.java", "src/main/java/com/example/shortener/web/LinkController.java", "src/main/java/com/example/shortener/web/RedirectController.java", "src/test/java/com/example/shortener/web/LinkControllerTest.java", "src/test/java/com/example/shortener/web/RedirectControllerTest.java" ],
+    "acceptanceCriteria" : [ "POST returns 201 with code, shortUrl built from the base URL, and originalUrl equal to the submitted value; a blank or missing url returns 400", "GET /{code} returns 302 with Location equal to the stored URL and Cache-Control no-store, takes no target from query params, calls clickService.recordClick(link id, Referer) and metrics.redirect()", "Unknown or deleted code returns 404, records no click, and calls metrics.redirectNotFound()", "A click failure does not change the 302 (ClickService never throws)", "GET /api/links/{code} returns the metadata; DELETE returns 204 and 404 when absent", "/api/** and /actuator/** paths are not matched by the redirect mapping" ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.example.shortener.web.CreateLinkRequest: record CreateLinkRequest(@NotBlank @Size(max=8192) String url, java.time.Instant expiresAt)", "com.example.shortener.web.CreateLinkResponse: record CreateLinkResponse(String code, String shortUrl, String originalUrl, Instant expiresAt)", "com.example.shortener.web.LinkResponse: record LinkResponse(String code, String originalUrl, Instant createdAt, long totalClicks)", "com.example.shortener.web.LinkController: @RestController @RequestMapping(\"/api/links\"); LinkController(LinkService linkService); ResponseEntity<CreateLinkResponse> create(@Valid @RequestBody CreateLinkRequest request) -> 201; LinkResponse get(@PathVariable String code); ResponseEntity<Void> delete(@PathVariable String code) -> 204", "com.example.shortener.web.RedirectController: @RestController; RedirectController(LinkService linkService, ClickService clickService, AppMetrics metrics); ResponseEntity<Void> redirect(@PathVariable(\"code\") String code, @RequestHeader(value=\"Referer\", required=false) String referer) mapped GET /{code:[0-9A-Za-z]{7,32}}" ]
+  }, {
+    "id" : "T12",
+    "title" : "AnalyticsController",
+    "description" : "GET /api/links/{code}/analytics endpoint with optional from, to, topN and recent query parameters.",
+    "dependsOn" : [ "T1", "T3", "T8" ],
+    "files" : [ "src/main/java/com/example/shortener/web/AnalyticsController.java", "src/test/java/com/example/shortener/web/AnalyticsControllerTest.java" ],
+    "acceptanceCriteria" : [ "Query params are passed to the service as given (nulls for defaults)", "JSON shape: total, clicksPerDay[{date,count}], topReferrers[{referrer,count}], recentClicks[{clickedAt,referrer}] with ISO-8601 dates and instants", "A malformed date returns 400 VALIDATION_FAILED and a missing link returns 404 (with GlobalExceptionHandler)" ],
+    "risk" : "LOW",
+    "provides" : [ "com.example.shortener.web.AnalyticsController: @RestController; AnalyticsController(AnalyticsService analyticsService); AnalyticsService.AnalyticsResult analytics(@PathVariable String code, @RequestParam(required=false) @DateTimeFormat(iso=ISO.DATE) LocalDate from, @RequestParam(required=false) @DateTimeFormat(iso=ISO.DATE) LocalDate to, @RequestParam(required=false) Integer topN, @RequestParam(required=false) Integer recent) mapped GET /api/links/{code}/analytics" ]
+  }, {
+    "id" : "T13",
+    "title" : "Full-application integration tests",
+    "description" : "SpringBootTest and MockMvc tests for create, redirect, analytics, delete, auth, rate limit, validation and error shape. Includes a stub HostResolver so no real DNS is used.",
+    "dependsOn" : [ "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12" ],
+    "files" : [ "src/test/java/com/example/shortener/it/TestHostResolverConfig.java", "src/test/java/com/example/shortener/it/FullFlowIntegrationTest.java", "src/test/java/com/example/shortener/it/ValidationAndErrorsIntegrationTest.java", "src/test/java/com/example/shortener/it/RateLimitIntegrationTest.java" ],
+    "acceptanceCriteria" : [ "Flow: create -> 302 redirect (Location equals the stored URL) x3 with distinct Referer values and one without -> analytics shows total, per-day and top-referrer counts, with recent clicks newest first -> DELETE 204 -> redirect, lookup and analytics return 404 and the clicks table has no rows for the link", "POST with javascript:, file:, ftp:, data:, http://localhost, 127.0.0.1, 169.254.169.254, 10.0.0.1, [::1], a hostname resolving to a private address, embedded credentials and a URL over 2048 chars returns 400 and stores nothing", "Management endpoints return 401 with a missing or wrong key, and 403 when no key is configured (separate context); data is unchanged", "With perMinute=3 (@TestPropertySource), the 4th POST from the same remote address returns 429 with Retry-After, and ratelimit.rejections is incremented", "Error bodies are JSON with status/error/message and contain no 'Exception' or stack frames; the 500 path is covered", "Responses carry the security headers", "A redirect works with no Referer (null referrer stored); an unknown code returns 404 and records no click" ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.example.shortener.it.TestHostResolverConfig: @TestConfiguration; @Bean @Primary HostResolver testHostResolver() mapping 'private.test' to 10.0.0.5 and every other host to 93.184.216.34" ]
+  }, {
+    "id" : "T14",
+    "title" : "Health, persistence-restart tests and README",
+    "description" : "Readiness/liveness tests including DB DOWN, a restart durability test on a file H2 database, and operations documentation.",
+    "dependsOn" : [ "T13" ],
+    "files" : [ "src/test/java/com/example/shortener/it/HealthIntegrationTest.java", "src/test/java/com/example/shortener/it/PersistenceRestartTest.java", "README.md" ],
+    "acceptanceCriteria" : [ "/actuator/health/liveness and /actuator/health/readiness return 200 UP with the DB available; readiness includes the db component", "In a @DirtiesContext test where the datasource is closed, readiness reports 503/DOWN", "PersistenceRestartTest starts the app with a file H2 URL in a temp dir, creates a link and a click, stops the context, starts a new one on the same file, and finds both link and click", "README documents env vars (SPRING_DATASOURCE_*, APP_BASE_URL, APP_ADMIN_API_KEY, APP_TRUSTED_PROXY, APP_RATE_LIMIT_PER_MINUTE), the single-instance rate limiter limitation, DNS-rebinding residual risk, the extra JDBC driver needing an allowlist change for production RDBMS, and the unauthenticated metrics endpoint", "mvn test passes" ],
+    "risk" : "LOW",
+    "provides" : [ ]
+  } ],
+  "decisions" : [ {
+    "id" : "D-PLAN-1",
+    "statement" : "Base package is com.example.shortener, with subpackages config, domain, repository, service and web. T1 owns all scaffolding: pom.xml, the application class, application.yml, AppProperties (a record registered by @ConfigurationPropertiesScan) and AppConfig (Clock bean plus @EnableScheduling).",
+    "rationale" : "Scaffolding first, so every later task can compile and test against shared beans.",
+    "alternatives" : [ "Each task adds its own properties: violates the one-owner rule" ],
+    "assumption" : false,
+    "confidence" : 0.9
+  }, {
+    "id" : "D-PLAN-2",
+    "statement" : "clicks.clicked_at and links.created_at/expires_at are plain TIMESTAMP columns holding UTC, with hibernate.jdbc.time_zone=UTC. Per-day bucketing uses CAST(clicked_at AS DATE) in native queries.",
+    "rationale" : "This avoids dialect-specific AT TIME ZONE syntax, so the day bucketing is portable and index-friendly. It still satisfies NFR-8 because every stored value is UTC.",
+    "alternatives" : [ "TIMESTAMP WITH TIME ZONE plus AT TIME ZONE: less portable", "Aggregate in Java: does not scale" ],
+    "assumption" : false,
+    "confidence" : 0.75
+  }, {
+    "id" : "D-PLAN-3",
+    "statement" : "ClickService and LinkService use a TransactionTemplate (PROPAGATION_REQUIRES_NEW) built from PlatformTransactionManager instead of @Transactional. ClickService.recordClick catches every exception, including commit-time ones.",
+    "rationale" : "With @Transactional, a commit failure would surface in the proxy after the method's try/catch and would break the redirect. A template inside the catch scope contains it. It also gives a fresh transaction per short-code retry.",
+    "alternatives" : [ "@Transactional(REQUIRES_NEW) on the method: commit exceptions escape the try/catch" ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-PLAN-4",
+    "statement" : "Filters (SecurityHeadersFilter, RateLimitFilter, ApiKeyFilter) are not @Component. They are registered only through FilterRegistrationBean beans in FilterConfig, which sets their order and URL patterns.",
+    "rationale" : "This prevents double registration and keeps the ordering explicit.",
+    "alternatives" : [ "@Component plus @Order: risks double registration and implicit URL scope" ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-PLAN-5",
+    "statement" : "The in-memory rate limiter fails closed when the key map is at maxEntries after eviction of expired windows: new keys are rejected with the remaining window as Retry-After.",
+    "rationale" : "This bounds memory use under an IP-flood attack. The trade-off is that legitimate new clients may be throttled during the attack, which is documented.",
+    "alternatives" : [ "Evict arbitrary entries: lets an attacker reset counters", "Unbounded map: memory exhaustion" ],
+    "assumption" : true,
+    "confidence" : 0.65
+  }, {
+    "id" : "D-PLAN-6",
+    "statement" : "A host that does not resolve at creation time is rejected with 400 (InvalidUrlException).",
+    "rationale" : "A host that cannot be verified cannot be proven safe against SSRF, so failing closed is the safe default.",
+    "alternatives" : [ "Accept unresolvable hosts: bypasses the SSRF check" ],
+    "assumption" : true,
+    "confidence" : 0.7
+  }, {
+    "id" : "D-PLAN-7",
+    "statement" : "Expired and unknown links give 404 for redirect, lookup and analytics, via LinkService.getActive. DELETE uses a lookup that ignores expiry, so expired links can still be deleted.",
+    "rationale" : "This is consistent with D-DES-11 and lets admins clean up expired data.",
+    "alternatives" : [ "Treat expired links as absent for delete: leaves undeletable rows" ],
+    "assumption" : true,
+    "confidence" : 0.7
+  }, {
+    "id" : "D-PLAN-8",
+    "statement" : "No new dependencies are needed. All tests use spring-boot-starter-test (JUnit 5, AssertJ, Mockito, MockMvc). Integration tests are named *Test so the default surefire run executes them under mvn test.",
+    "rationale" : "Meets NFR-4 and the acceptance criterion that mvn test passes.",
+    "alternatives" : [ "Failsafe *IT: not required, and would not run under mvn test" ],
+    "assumption" : false,
+    "confidence" : 0.9
+  }, {
+    "id" : "D-PLAN-9",
+    "statement" : "The actuator metrics endpoint stays exposed (health, info, metrics) without the API key. Only counters without PII are published.",
+    "rationale" : "This follows D-DES-3. Exposing it is a documented risk, and operators can restrict it at the network layer.",
+    "alternatives" : [ "Guard /actuator/metrics with ApiKeyFilter: possible follow-up" ],
+    "assumption" : true,
+    "confidence" : 0.6
+  } ]
+}

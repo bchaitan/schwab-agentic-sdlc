@@ -1,0 +1,145 @@
+{
+  "summary" : "Layered Spring Boot 3 / Java 17 monolith. Controllers (LinkController, RedirectController, AnalyticsController) call services (LinkService, ClickService, AnalyticsService, UrlValidator, ShortCodeGenerator) over Spring Data JPA / JdbcTemplate repositories, backed by a schema.sql-managed relational DB (H2 file by default). Cross-cutting pieces are written in-house to stay within the dependency allowlist: a servlet filter for per-IP fixed-window rate limiting on POST /api/links, an API-key filter for management endpoints, a security-headers filter, and a global exception handler returning JSON errors. Metrics go through Micrometer and health through Actuator with a readiness group that includes the DB. Only allowlisted dependencies are used: web, validation, data-jpa, actuator, micrometer-core, h2, test starter.",
+  "components" : [ "Application: UrlShortenerApplication (Spring Boot main, @ConfigurationPropertiesScan)", "config: AppProperties (@ConfigurationProperties 'app': baseUrl, adminApiKey, rateLimit.perMinute, trustedProxy, maxUrlLength, analytics defaults, referrer max length, code length)", "config: WebConfig / FilterConfig (registers filters and their order, Clock bean in UTC)", "config: SecurityHeadersFilter (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Cache-Control no-store on /api, CSP default-src 'none')", "config: application.yml (H2 file URL via env SPRING_DATASOURCE_URL, spring.sql.init.mode=always, ddl-auto=none or validate, server.shutdown=graceful, max-http-request-header-size and Tomcat limits, health probes enabled, readiness group includes db, only health/info/metrics/prometheus-free exposure)", "web: LinkController (POST /api/links, GET /api/links/{code}, DELETE /api/links/{code})", "web: AnalyticsController (GET /api/links/{code}/analytics)", "web: RedirectController (GET /{code}, 302 with Location, 404 otherwise; regex-constrained path variable [0-9A-Za-z]{7,32} so it does not shadow /api and /actuator)", "web: DTOs as Java records: CreateLinkRequest(url, optional expiresAt), CreateLinkResponse, LinkResponse, AnalyticsResponse (total, daily[], topReferrers[], recent[]), ErrorResponse(status,error,message)", "web: GlobalExceptionHandler (@RestControllerAdvice: validation 400, not found 404, rate limited 429, unauthorized 401/403, malformed JSON 400, generic 500 without stack traces)", "web: RateLimitFilter (OncePerRequestFilter, applies to POST /api/links only, 429 + Retry-After + JSON body, increments rate-limit rejection counter)", "web: ApiKeyFilter (guards GET/DELETE /api/links/**; constant-time compare of X-API-Key via MessageDigest.isEqual; 403 if key not configured, 401 if missing/invalid)", "web: ClientIpResolver (remote address; X-Forwarded-For rightmost-untrusted hop only when app.trusted-proxy=true)", "service: LinkService (create with collision retry, find, delete transactional, expiry check)", "service: ShortCodeGenerator (SecureRandom, base62, length 8 by default, min 7)", "service: UrlValidator (length, parse via java.net.URI, scheme http/https, no userinfo, host present, localhost/.localhost/.internal, literal IPv4/IPv6 and decimal/octal/hex IP forms normalised, DNS resolve all A/AAAA via injectable HostResolver and reject private/loopback/link-local/metadata/reserved/multicast/unspecified/CGNAT, reject own host from app.base-url)", "service: HostResolver (interface plus InetAddress-based implementation, mockable in tests)", "service: IpAddressClassifier (pure functions for blocked ranges incl. IPv4-mapped IPv6, fc00::/7, fe80::/10, 169.254.0.0/16, 100.64.0.0/10, 0.0.0.0/8, 240.0.0.0/4)", "service: ClickService (record click in own transaction REQUIRES_NEW, catches exceptions, logs, increments click-failure counter)", "service: ReferrerSanitizer (trim, strip control chars, must parse as absolute http(s) URI else null, truncate to 2048)", "service: AnalyticsService (total, per-day UTC buckets with zero-filled or sparse days, top-N referrers with 'direct', recent clicks; validates from/to and limits)", "service: InMemoryRateLimiter (ConcurrentHashMap of fixed-window counters per IP, Clock-injected, periodic eviction of stale entries, bounded map size)", "service: MetricsRegistry wrapper (counters links.created, redirects, redirects.not_found, clicks.record.failures, ratelimit.rejections)", "repository: LinkRepository (Spring Data JPA: findByCode, existsByCode, deleteByCode)", "repository: ClickRepository (Spring Data JPA with native/JPQL aggregates: countByLinkId, daily counts grouped by UTC date, top referrers grouped with COALESCE, recent clicks via Pageable, deleteByLinkId)", "domain: Link and Click JPA entities (Instant timestamps)", "health: ReadinessDbHealthIndicator or built-in DataSourceHealthIndicator included in readiness group", "resources: schema.sql (CREATE TABLE IF NOT EXISTS plus indexes)", "tests: unit tests (UrlValidator, IpAddressClassifier, ShortCodeGenerator, InMemoryRateLimiter, AnalyticsService, ReferrerSanitizer, ApiKeyFilter), @SpringBootTest + MockMvc integration tests for create, redirect, analytics, delete, rate limit, auth, error shape, health" ],
+  "endpoints" : [ {
+    "method" : "POST",
+    "path" : "/api/links",
+    "description" : "Public, rate limited per client IP. Body {url, expiresAt?}. Validates URL and returns 201 {code, shortUrl, originalUrl, expiresAt?}; 400 on invalid input, 429 with Retry-After on throttle."
+  }, {
+    "method" : "GET",
+    "path" : "/{code}",
+    "description" : "Public. 302 redirect to stored URL and records a click (Referer header, sanitized). 404 for unknown, deleted or expired code. Does not take any target from request parameters."
+  }, {
+    "method" : "GET",
+    "path" : "/api/links/{code}",
+    "description" : "Requires X-API-Key. Returns {code, originalUrl, createdAt, totalClicks}; 404 if absent."
+  }, {
+    "method" : "GET",
+    "path" : "/api/links/{code}/analytics",
+    "description" : "Requires X-API-Key. Query params from, to (ISO dates, default last 30 days UTC), topN (default 10, max 100), recent (default 20, max 100). Returns total, clicksPerDay, topReferrers (missing as 'direct'), recentClicks newest first."
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/links/{code}",
+    "description" : "Requires X-API-Key. Deletes link and clicks, returns 204; 404 if absent."
+  }, {
+    "method" : "GET",
+    "path" : "/actuator/health/liveness",
+    "description" : "Liveness probe, public."
+  }, {
+    "method" : "GET",
+    "path" : "/actuator/health/readiness",
+    "description" : "Readiness probe including database connectivity, public; DOWN when DB unreachable."
+  }, {
+    "method" : "GET",
+    "path" : "/actuator/metrics/{name}",
+    "description" : "Micrometer metrics (links.created, redirects, ratelimit.rejections, clicks.record.failures). Exposure limited to health, info, metrics; considered for API key protection."
+  } ],
+  "dataModel" : [ "links(id BIGINT auto-increment PK, code VARCHAR(32) NOT NULL UNIQUE, original_url VARCHAR(2048) NOT NULL, created_at TIMESTAMP WITH TIME ZONE NOT NULL (UTC), expires_at TIMESTAMP WITH TIME ZONE NULL)", "clicks(id BIGINT auto-increment PK, link_id BIGINT NOT NULL REFERENCES links(id) ON DELETE CASCADE, clicked_at TIMESTAMP WITH TIME ZONE NOT NULL (UTC), referrer VARCHAR(2048) NULL)", "Indexes: UNIQUE index on links(code); index on clicks(link_id, clicked_at); optional index on clicks(link_id, referrer) for top-referrer aggregation", "No client IP, user agent or other PII stored with clicks", "Deletion removes clicks via ON DELETE CASCADE and an explicit deleteByLinkId inside one transaction (portable across RDBMS)", "JVM and Hibernate configured for UTC (hibernate.jdbc.time_zone=UTC); day bucketing uses CAST(clicked_at AT TIME ZONE 'UTC' AS DATE) or computed in the service from Instants if the SQL is not portable" ],
+  "risks" : [ "DNS rebinding or later DNS change can make a validated hostname point to a private address after creation; mitigated only at creation time since the service never fetches targets (accepted residual risk).", "In-memory rate limiter is per-instance and lost on restart; ineffective across multiple instances (documented limitation). Memory growth from many IPs is bounded by eviction and a size cap.", "Misconfigured trusted-proxy setting either lets clients spoof X-Forwarded-For (bypassing the limiter) or makes all clients share the proxy IP (throttling everyone).", "Single static admin API key: no rotation or per-user audit, and a leaked key permits deletion and analytics access. Rotation requires a redeploy.", "H2 is the only allowlisted DB driver; a production RDBMS needs a driver dependency, which requires a human-approved allowlist change. H2 file mode is not suited to multi-instance deployments.", "schema.sql with IF NOT EXISTS has no versioned migrations; later schema changes need careful manual handling.", "Synchronous click insert adds write latency on the redirect path and could threaten the 50 ms p95 under DB contention; a click write failure loses that click (counted in a metric).", "Public creation endpoint can be used to host phishing or malware links since there is no domain allowlist or reputation check (AMB-5); abuse relies on rate limiting and deletion.", "Short link analytics and deletion require the API key, so there is no per-creator access; creators cannot manage their own links (out of scope without accounts).", "Date-bucketing SQL for UTC may differ across RDBMS; tests run only on H2, so portability is not verified.", "Referer header is attacker-controlled; top-referrer stats can be polluted by spoofed values." ],
+  "decisions" : [ {
+    "id" : "D-DES-1",
+    "statement" : "Single Maven module with layered packages (web, service, repository, domain, config) and constructor injection throughout.",
+    "rationale" : "Smallest design that meets requirements and stays testable; greenfield service with no need for multi-module.",
+    "alternatives" : [ "Hexagonal/multi-module: unnecessary overhead", "Everything in one package: poor testability" ],
+    "assumption" : false,
+    "confidence" : 0.9
+  }, {
+    "id" : "D-DES-2",
+    "statement" : "Implement API-key and rate-limit as servlet OncePerRequestFilters (ordered: security headers, rate limit, API key) rather than Spring Security or interceptors.",
+    "rationale" : "Spring Security is not allowlisted; filters run before controller binding so unauthorised or throttled requests do no work. Filters write JSON errors using the same ErrorResponse shape.",
+    "alternatives" : [ "HandlerInterceptor: runs after more processing and is awkward for error shape", "Spring Security: not allowlisted" ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-DES-3",
+    "statement" : "Adopt AMB-1 assumption: management endpoints need X-API-Key from env APP_ADMIN_API_KEY; if unset they return 403; key compared in constant time; key never logged.",
+    "rationale" : "Safe by default for an internet-exposed service and consistent with D-REQ-1; metrics endpoint is not exposed unauthenticated beyond health and info and counters carry no PII.",
+    "alternatives" : [ "Public management: unsafe", "Per-link delete tokens returned at creation: needs extra schema and is a change to the specified response; deferred" ],
+    "assumption" : true,
+    "confidence" : 0.7
+  }, {
+    "id" : "D-DES-4",
+    "statement" : "Short code is 8 random base62 characters from SecureRandom; insert relies on the DB UNIQUE constraint and retries up to 5 times on DataIntegrityViolationException, each attempt in a fresh transaction, then 500.",
+    "rationale" : "Satisfies 7+ chars, non-sequential and collision safety without a read-then-write race. 62^8 keeps collision odds negligible.",
+    "alternatives" : [ "Check existsByCode before insert: racy", "Sequential id encoded as base62: guessable and enumerable", "UUID: longer and not base62" ],
+    "assumption" : false,
+    "confidence" : 0.9
+  }, {
+    "id" : "D-DES-5",
+    "statement" : "UrlValidator is a pure, injectable component with a HostResolver abstraction. It resolves every A/AAAA record of the host at creation and rejects if any is blocked. Numeric IP forms are normalised before classification. Redirects are issued with the stored URL only and never re-resolved (per D-REQ-3).",
+    "rationale" : "Meets FR-8/FR-9 and keeps the hot path free of DNS. Documented residual risk: DNS rebinding after creation because the service never fetches the target itself.",
+    "alternatives" : [ "Re-resolve at redirect: latency and DNS dependency", "Regex-only host checks: bypassable by alternate IP notations" ],
+    "assumption" : false,
+    "confidence" : 0.8
+  }, {
+    "id" : "D-DES-6",
+    "statement" : "Self-redirect prevention compares the target host (case-insensitive, with port normalisation) against the host of app.base-url and rejects a match.",
+    "rationale" : "Prevents redirect loops per FR-9 using only configuration that already exists.",
+    "alternatives" : [ "Check the Host header of each request: attacker-controlled and unreliable" ],
+    "assumption" : false,
+    "confidence" : 0.85
+  }, {
+    "id" : "D-DES-7",
+    "statement" : "Rate limiter is a fixed-window per-IP counter in a ConcurrentHashMap with Clock injection, atomic compute per key, scheduled eviction of expired windows, and a max-entries cap. Retry-After is the seconds left in the window. X-Forwarded-For is honoured only when app.trusted-proxy=true, using the last entry appended by the trusted proxy.",
+    "rationale" : "Simple, deterministic and testable; satisfies NFR-3 and FR-10. Fixed window permits up to 2N burst across a window boundary, which is acceptable here.",
+    "alternatives" : [ "Token bucket: smoother but more code", "Sliding log: memory heavy per IP", "Always trusting XFF: spoofable and defeats the limiter" ],
+    "assumption" : false,
+    "confidence" : 0.8
+  }, {
+    "id" : "D-DES-8",
+    "statement" : "ClickService.record runs synchronously in a separate REQUIRES_NEW transaction after the link lookup, wrapped in try/catch; failures are logged without IP or URL and increment the clicks.record.failures counter; the redirect still returns 302.",
+    "rationale" : "Durability per redirect without coupling redirect success to the write, per FR-4 and D-REQ-6. The link lookup is a single indexed query so the p95 target is feasible.",
+    "alternatives" : [ "Async queue: loss on crash, more complexity", "Same transaction as lookup: a failed insert could mark the read transaction rollback-only" ],
+    "assumption" : true,
+    "confidence" : 0.7
+  }, {
+    "id" : "D-DES-9",
+    "statement" : "Schema is managed with schema.sql using portable CREATE TABLE IF NOT EXISTS and spring.sql.init.mode=always; Hibernate ddl-auto=none. H2 file default is jdbc:h2:file:./data/shortener, overridable with SPRING_DATASOURCE_URL, USERNAME and PASSWORD env vars. Tests use in-memory H2.",
+    "rationale" : "Flyway and Liquibase are not allowlisted. A repeatable, idempotent schema.sql is sufficient for the initial schema. H2 is the only allowlisted driver, so a production RDBMS needs its driver added later, which requires a human allowlist change.",
+    "alternatives" : [ "Hibernate ddl-auto=update: unsafe in production", "Flyway/Liquibase: not allowlisted" ],
+    "assumption" : true,
+    "confidence" : 0.7
+  }, {
+    "id" : "D-DES-10",
+    "statement" : "Analytics use SQL aggregates through Spring Data repository queries and the per-day bucket is computed in UTC. The default window is the last 30 days; from/to are inclusive dates, from must not be after to, and the range is capped (e.g. 366 days). Missing referrer is mapped to 'direct' in the service or via COALESCE. Recent limit is capped at 100 and topN at 100.",
+    "rationale" : "Avoids loading all clicks into memory and uses the (link_id, clicked_at) index. Bounds prevent expensive queries from a crafted request.",
+    "alternatives" : [ "Aggregate in Java: does not scale", "Pre-aggregated rollup table: premature" ],
+    "assumption" : false,
+    "confidence" : 0.8
+  }, {
+    "id" : "D-DES-11",
+    "statement" : "Implement the optional expiry (FR-14) minimally: nullable expires_at on links, validated as a future instant at creation; expired links return 404 on redirect and lookup.",
+    "rationale" : "Low cost since the column and check are trivial, and it avoids a later migration.",
+    "alternatives" : [ "Omit: COULD priority, but would need a schema change later" ],
+    "assumption" : true,
+    "confidence" : 0.7
+  }, {
+    "id" : "D-DES-12",
+    "statement" : "Referrer is sanitised by ReferrerSanitizer: reject control characters, require an absolute http(s) URI, truncate to 2048, store null otherwise. Stored as sent apart from this; never used as a redirect target.",
+    "rationale" : "Meets FR-15 and prevents log injection and oversized data.",
+    "alternatives" : [ "Store raw header: injection and size risk", "Store host only: loses detail the requirements ask for" ],
+    "assumption" : false,
+    "confidence" : 0.8
+  }, {
+    "id" : "D-DES-13",
+    "statement" : "Errors are produced by one GlobalExceptionHandler plus a shared JSON writer for filters: {status, error (stable code such as VALIDATION_FAILED, NOT_FOUND, RATE_LIMITED, UNAUTHORIZED, FORBIDDEN, INTERNAL_ERROR), message}. The 500 message is generic and the server.error settings suppress stack traces and messages.",
+    "rationale" : "Satisfies FR-12 and NFR-3 consistently across the controller and filter layers.",
+    "alternatives" : [ "Spring default error attributes: inconsistent shape and may leak details" ],
+    "assumption" : false,
+    "confidence" : 0.9
+  }, {
+    "id" : "D-DES-14",
+    "statement" : "Logging uses SLF4J with key=value messages and logs only the link code and outcome; client IPs are never logged for clicks, and rate-limit rejections log only a truncated or hashed IP. Request/response bodies and the API key are never logged.",
+    "rationale" : "Meets NFR-6 with minimal PII.",
+    "alternatives" : [ "Add logstash JSON encoder: not allowlisted; key=value is enough" ],
+    "assumption" : false,
+    "confidence" : 0.75
+  }, {
+    "id" : "D-DES-15",
+    "statement" : "Redirect route is GET /{code:[0-9A-Za-z]{7,32}}. Reserved prefixes api and actuator are never valid codes because of the length and character constraints.",
+    "rationale" : "Prevents the catch-all path from shadowing API and actuator routes and from matching arbitrary input.",
+    "alternatives" : [ "Prefix redirects with /r/: contradicts the required GET /{code}" ],
+    "assumption" : false,
+    "confidence" : 0.85
+  } ]
+}

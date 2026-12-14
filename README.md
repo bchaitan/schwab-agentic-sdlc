@@ -15,7 +15,7 @@ It is demonstrated on a URL shortener service (Spring Boot) across three scenari
 **New here? Open [docs/USER_GUIDE.html](docs/USER_GUIDE.html) in a browser** for step-by-step setup and usage.
 
 Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), then [docs/ENGINEERING_SUMMARY.md](docs/ENGINEERING_SUMMARY.md).
-Sample outputs from each scenario are in [examples/](examples/).
+Sample outputs from each scenario, and complete live runs on GitHub Copilot and Google Gemini, are in [examples/](examples/) (index in [examples/README.md](examples/README.md)).
 
 ```
 requirements ─┬─ impact_analysis ─┐
@@ -109,7 +109,9 @@ the models your key can use, and any model name can be typed in.
 
 A recorded live run of the greenfield scenario, including a policy-driven safe-stop and model refusals
 handled by fallback, rollback and escalation, is described in [docs/SCENARIOS.md](docs/SCENARIOS.md#live-run-against-claude)
-and kept in `examples/greenfield-live/`.
+and kept in `examples/greenfield-live/`. Complete live greenfield runs on the other providers are in
+`examples/greenfield-live-copilot/` (GitHub Copilot: Claude Sonnet 5.5 with GPT-6.1 Terra as backup; 143 tests pass) and
+`examples/greenfield-live-gemini/` (Gemini 4 Carbon and Neon; 183 tests pass).
 
 ## Commands
 
@@ -145,7 +147,7 @@ scenarios/     greenfield | brownfield (seed = legacy code with bug #42) | ambig
                each with scenario.yaml and fixtures/ (reference replay outputs)
 ui/           Angular web console (built copy bundled in src/main/resources/ui)
 docs/          ARCHITECTURE.md, ENGINEERING_SUMMARY.md, SCENARIOS.md, USER_GUIDE.html
-examples/      reports and artifacts from the three scenario runs
+examples/      reports, traceability and artifacts from the three scenario runs and the live runs
 ```
 
 ### API documentation (Javadoc)
@@ -159,20 +161,32 @@ open target/reports/apidocs/index.html
 
 ## Testing approach
 
-* **Orchestrator** (`./mvnw test`, 23 tests including the web API): the control plane is tested with deterministic fake agents on a
+* **Orchestrator** (`./mvnw test`, 58 tests including the web API): the control plane is tested with deterministic fake agents on a
   small graph: parallel branches actually overlap (latch), transient errors are retried with feedback, a failing
   verification feeds back to the mutating stage with rollback, exhausted budgets fail safely and restore the last
   good workspace, approvals pause/resume and rejections carry feedback, amendments re-plan only the affected
   subgraph and void stale approvals, unchanged outputs do not re-plan, safe-stop halts and resumes, the audit
   chain detects tampering, and agents cannot write outside the workspace. Gates, policy rules and graph
-  validation have their own unit tests.
+  validation have their own unit tests. Further tests cover the provider chains (Claude, Gemini, Copilot, and Copilot's
+  chain built from the models a plan offers), the developer agent's per-task checks and fix context, the report
+  (per-task test table, engineering summary) and the requirements traceability matrix.
+* **Per developer task**: during a run, each task's own tests are compiled and run right after the task, failures
+  get up to two fix rounds (with the errors, the code and the test machine's time zone), and every task that still
+  fails is re-checked at the end. Each result is shown in the console and in the report's per-task test table.
+* **Traceability**: `TRACEABILITY.md` links every requirement to the tasks that build it and the tests that check
+  it, and marks it verified, failing, built but not tested, or not covered.
 * **Generated service**: every run executes the generated project's own test suite (`mvn test`) as a gate.
   The reference outputs carry 26 (greenfield), 32 (brownfield) and 33 (ambiguous) tests: unit tests (URL safety,
   code generation, collision handling, analytics buffering, outage fallback) and MockMvc integration tests.
-* **End to end**: `demo.sh` drives all three scenarios through every checkpoint.
+* **End to end**: `demo.sh` drives all three scenarios through every checkpoint (reference outputs: 26, 32 and 33
+  tests; 11 of 12, 9 of 9 and 7 of 8 requirements verified). Live runs: greenfield on Claude, GitHub Copilot (143 tests)
+  and Gemini (183 tests), all in `examples/`. A separate API script checked a generated service against its
+  documented API (63 of 63 checks).
 
 ## Limitations
 
-See [docs/ENGINEERING_SUMMARY.md](docs/ENGINEERING_SUMMARY.md#limitations). In short: single-process executor,
-CLI-only approvals, Java-specific repo analysis, heuristic security scanning, and replay fixtures that are curated
-reference outputs (live runs use Claude and are non-deterministic, which is what the gates are for).
+See [docs/ENGINEERING_SUMMARY.md](docs/ENGINEERING_SUMMARY.md#limitations), which also lists the risks, trade-offs
+and failure scenarios. In short: single-process executor; approvals from the CLI or local web console without SSO;
+Java/Spring-specific repo analysis and prompt rules; heuristic security scanning (no SAST/SCA); generated tests run
+without container isolation; and replay fixtures that are curated reference outputs. Live runs (Claude, GitHub
+Copilot, Gemini; OpenAI tested against a mock only) are non-deterministic, which is what the gates and tests are for.

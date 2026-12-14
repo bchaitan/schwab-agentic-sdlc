@@ -12,7 +12,7 @@
   }, {
     "item" : "Build and tests pass",
     "ok" : true,
-    "evidence" : "32/32 passed in 6520 ms"
+    "evidence" : "32/32 passed in 7753 ms"
   }, {
     "item" : "No HIGH security/compliance findings",
     "ok" : true,

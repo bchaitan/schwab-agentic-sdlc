@@ -1,10 +1,10 @@
-206a261 docs (run brownfield-mxky3cvo-224c, attempt 1)
+a85d452 docs (run brownfield-mxnmbbwc-2730, attempt 1)
 
  CHANGELOG.md | 14 ++++++++++++++
  README.md    |  8 +++++---
  docs/API.md  | 14 +++++++++++++-
  3 files changed, 32 insertions(+), 4 deletions(-)
-a058984 implement (run brownfield-mxky3cvo-224c, attempt 2)
+2d1416c implement (run brownfield-mxnmbbwc-2730, attempt 2)
 
  .../shortener/domain/AliasConflictException.java   |  7 ++
  .../shortener/domain/InvalidRequestException.java  |  7 ++
@@ -21,7 +21,7 @@ a058984 implement (run brownfield-mxky3cvo-224c, attempt 2)
  .../dev/agentic/shortener/LinkServiceTest.java     | 67 +++++++++++++++++++
  .../java/dev/agentic/shortener/MutableClock.java   | 24 +++++++
  14 files changed, 306 insertions(+), 23 deletions(-)
-60c3793 baseline: workspace seeded
+f712bc8 baseline: workspace seeded
 
  BUGS.md                                            |  4 +
  CHANGELOG.md                                       |  9 +++

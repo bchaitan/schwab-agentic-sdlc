@@ -6,7 +6,9 @@
     "dependsOn" : [ ],
     "files" : [ "src/main/java/dev/agentic/shortener/repository/LinkRepository.java", "src/main/java/dev/agentic/shortener/service/CodeGenerator.java", "src/main/java/dev/agentic/shortener/service/LinkService.java", "src/test/java/dev/agentic/shortener/LinkServiceTest.java" ],
     "acceptanceCriteria" : [ "Regression test: a duplicate code is retried and never overwrites", "Generator uses SecureRandom" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "FR-6", "NFR-2", "NFR-3" ]
   }, {
     "id" : "T2",
     "title" : "Expiry in schema and domain",
@@ -14,7 +16,9 @@
     "dependsOn" : [ "T1" ],
     "files" : [ "src/main/resources/schema.sql", "src/main/java/dev/agentic/shortener/domain/Link.java", "src/main/java/dev/agentic/shortener/repository/LinkRepository.java", "src/main/java/dev/agentic/shortener/domain/LinkExpiredException.java", "src/main/java/dev/agentic/shortener/domain/AliasConflictException.java", "src/main/java/dev/agentic/shortener/domain/InvalidRequestException.java" ],
     "acceptanceCriteria" : [ "Existing rows load with expiresAt = null", "Column add is idempotent" ],
-    "risk" : "HIGH"
+    "risk" : "HIGH",
+    "provides" : null,
+    "requirements" : [ "FR-3", "FR-4", "FR-5", "NFR-1" ]
   }, {
     "id" : "T3",
     "title" : "Aliases and expiry in service and API",
@@ -22,7 +26,9 @@
     "dependsOn" : [ "T2" ],
     "files" : [ "src/main/java/dev/agentic/shortener/service/LinkService.java", "src/main/java/dev/agentic/shortener/web/LinkDtos.java", "src/main/java/dev/agentic/shortener/web/LinkController.java", "src/main/java/dev/agentic/shortener/web/ApiExceptionHandler.java", "src/test/java/dev/agentic/shortener/MutableClock.java", "src/test/java/dev/agentic/shortener/AliasAndExpiryIntegrationTest.java", "src/test/java/dev/agentic/shortener/LinkServiceTest.java" ],
     "acceptanceCriteria" : [ "409 on taken alias", "400 on reserved/malformed alias or past expiry", "307 before expiry, 410 after, stats retained" ],
-    "risk" : "MEDIUM"
+    "risk" : "MEDIUM",
+    "provides" : null,
+    "requirements" : [ "FR-1", "FR-2", "FR-3", "FR-4", "FR-5", "NFR-1", "NFR-2" ]
   } ],
   "decisions" : [ {
     "id" : "D-PLAN-1",

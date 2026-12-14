@@ -1,0 +1,149 @@
+{
+  "tasks" : [ {
+    "id" : "T1",
+    "title" : "Project Scaffolding, Configuration Properties, Shared Beans, and Metrics",
+    "description" : "Create the Maven build file, Spring Boot application entry point, validated @ConfigurationProperties, shared infrastructure @Configuration beans (UTC Clock, SecureRandom, DnsResolver), Micrometer counter wrapper ShortenerMetrics, runtime/test YAML configs, and context smoke test.",
+    "dependsOn" : [ ],
+    "files" : [ "pom.xml", "src/main/java/com/shortener/UrlShortenerApplication.java", "src/main/java/com/shortener/config/AppProperties.java", "src/main/java/com/shortener/config/DnsResolver.java", "src/main/java/com/shortener/config/AppConfig.java", "src/main/java/com/shortener/config/ShortenerMetrics.java", "src/main/resources/application.yml", "src/test/resources/application-test.yml", "src/test/java/com/shortener/UrlShortenerApplicationTests.java" ],
+    "acceptanceCriteria" : [ "Maven project compiles and tests pass using only allowlisted dependencies (spring-boot-starter-web, spring-boot-starter-validation, spring-boot-starter-jdbc, spring-boot-starter-actuator, micrometer-core, h2, spring-boot-starter-test).", "AppProperties binds shortener.base-url, short-code length/max-retries, rate-limit max-requests/window-seconds/max-tracked-ips/trust-forwarded-headers, analytics default/max limits, max-request-bytes, and resolve-dns settings with validation.", "application.yml configures file-backed H2 datasource, schema.sql initialization (mode: always), and /actuator/health,metrics exposure; application-test.yml configures isolated in-memory H2.", "Shared beans Clock (UTC), SecureRandom, DnsResolver, and ShortenerMetrics are registered and injectable." ],
+    "risk" : "LOW",
+    "provides" : [ "com.shortener.UrlShortenerApplication: UrlShortenerApplication(); static void main(String[] args)", "com.shortener.config.AppProperties: AppProperties(String baseUrl, int shortCodeLength, int maxCollisionRetries, int rateLimitMaxRequests, int rateLimitWindowSeconds, int rateLimitMaxTrackedIps, boolean trustForwardedHeaders, int defaultTopReferrersLimit, int defaultRecentClicksLimit, int maxAnalyticsLimit, int maxRequestBytes, boolean resolveDns); String baseUrl(); int shortCodeLength(); int maxCollisionRetries(); int rateLimitMaxRequests(); int rateLimitWindowSeconds(); int rateLimitMaxTrackedIps(); boolean trustForwardedHeaders(); int defaultTopReferrersLimit(); int defaultRecentClicksLimit(); int maxAnalyticsLimit(); int maxRequestBytes(); boolean resolveDns()", "com.shortener.config.DnsResolver: java.net.InetAddress[] resolve(String host) throws java.net.UnknownHostException", "com.shortener.config.AppConfig: AppConfig(); java.time.Clock clock(); java.security.SecureRandom secureRandom(); com.shortener.config.DnsResolver dnsResolver()", "com.shortener.config.ShortenerMetrics: ShortenerMetrics(io.micrometer.core.instrument.MeterRegistry registry); void incrementLinkCreations(); void incrementLinkRedirects(); void incrementLinkDeletions(); void incrementValidationFailures(); void incrementRateLimitRejections()" ]
+  }, {
+    "id" : "T2",
+    "title" : "Domain Records, API DTOs, and Exceptions",
+    "description" : "Define immutable Java 17 domain records (ShortLink, ClickEvent), REST API request/response DTO records (CreateLinkRequest, CreateLinkResponse, LinkDetailsResponse, DailyClickCount, ReferrerClickCount, RecentClickItem, LinkAnalyticsResponse, ErrorResponse), and typed runtime exceptions.",
+    "dependsOn" : [ "T1" ],
+    "files" : [ "src/main/java/com/shortener/domain/ShortLink.java", "src/main/java/com/shortener/domain/ClickEvent.java", "src/main/java/com/shortener/dto/CreateLinkRequest.java", "src/main/java/com/shortener/dto/CreateLinkResponse.java", "src/main/java/com/shortener/dto/LinkDetailsResponse.java", "src/main/java/com/shortener/dto/DailyClickCount.java", "src/main/java/com/shortener/dto/ReferrerClickCount.java", "src/main/java/com/shortener/dto/RecentClickItem.java", "src/main/java/com/shortener/dto/LinkAnalyticsResponse.java", "src/main/java/com/shortener/dto/ErrorResponse.java", "src/main/java/com/shortener/exception/InvalidUrlException.java", "src/main/java/com/shortener/exception/LinkNotFoundException.java", "src/main/java/com/shortener/exception/MissingTokenException.java", "src/main/java/com/shortener/exception/InvalidTokenException.java", "src/main/java/com/shortener/exception/RateLimitExceededException.java", "src/main/java/com/shortener/exception/PayloadTooLargeException.java", "src/test/java/com/shortener/dto/DtoValidationTest.java" ],
+    "acceptanceCriteria" : [ "Immutable Java 17 records define ShortLink and ClickEvent domain models and all request/response/error DTOs matching required JSON field names and UTC ISO-8601 timestamps.", "CreateLinkRequest validates non-blank url and <= 2048 character length.", "Domain exceptions carry exact context needed for HTTP status and Retry-After header translation." ],
+    "risk" : "LOW",
+    "provides" : [ "com.shortener.domain.ShortLink: ShortLink(long id, String shortCode, String targetUrl, String tokenHash, java.time.Instant createdAt)", "com.shortener.domain.ClickEvent: ClickEvent(long id, long linkId, java.time.Instant clickedAt, java.time.LocalDate clickDate, String referrer)", "com.shortener.dto.CreateLinkRequest: CreateLinkRequest(String url)", "com.shortener.dto.CreateLinkResponse: CreateLinkResponse(String code, String shortUrl, String targetUrl, java.time.Instant createdAt, String managementToken)", "com.shortener.dto.LinkDetailsResponse: LinkDetailsResponse(String code, String shortUrl, String targetUrl, java.time.Instant createdAt)", "com.shortener.dto.DailyClickCount: DailyClickCount(java.time.LocalDate date, long clicks)", "com.shortener.dto.ReferrerClickCount: ReferrerClickCount(String referrer, long clicks)", "com.shortener.dto.RecentClickItem: RecentClickItem(java.time.Instant clickedAt, String referrer)", "com.shortener.dto.LinkAnalyticsResponse: LinkAnalyticsResponse(String code, long totalClicks, java.util.List<com.shortener.dto.DailyClickCount> clicksPerDay, java.util.List<com.shortener.dto.ReferrerClickCount> topReferrers, java.util.List<com.shortener.dto.RecentClickItem> recentClicks)", "com.shortener.dto.ErrorResponse: ErrorResponse(java.time.Instant timestamp, int status, String error, String message, String path)", "com.shortener.exception.InvalidUrlException: InvalidUrlException(String message)", "com.shortener.exception.LinkNotFoundException: LinkNotFoundException(String code)", "com.shortener.exception.MissingTokenException: MissingTokenException(String message)", "com.shortener.exception.InvalidTokenException: InvalidTokenException(String message)", "com.shortener.exception.RateLimitExceededException: RateLimitExceededException(String message, long retryAfterSeconds); long getRetryAfterSeconds()", "com.shortener.exception.PayloadTooLargeException: PayloadTooLargeException(String message)" ]
+  }, {
+    "id" : "T3",
+    "title" : "Database Schema and LinkRepository (JDBC)",
+    "description" : "Create idempotent schema.sql for short_links and click_events with unique/foreign-key constraints and indexes, and implement LinkRepository using Spring JdbcTemplate with @JdbcTest integration tests.",
+    "dependsOn" : [ "T1", "T2" ],
+    "files" : [ "src/main/resources/schema.sql", "src/main/java/com/shortener/repository/LinkRepository.java", "src/test/java/com/shortener/repository/LinkRepositoryTest.java" ],
+    "acceptanceCriteria" : [ "schema.sql creates short_links and click_events tables idempotently with uk_short_links_code unique constraint, ON DELETE CASCADE foreign key, and composite analytics indexes.", "LinkRepository inserts short links returning generated ID, finds links by exact case-sensitive short code, and deletes links by ID.", "Duplicate short_code insert raises DataIntegrityViolationException / DuplicateKeyException so callers can retry on collision." ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.shortener.repository.LinkRepository: LinkRepository(org.springframework.jdbc.core.JdbcTemplate jdbcTemplate); com.shortener.domain.ShortLink insert(String shortCode, String targetUrl, String tokenHash, java.time.Instant createdAt); java.util.Optional<com.shortener.domain.ShortLink> findByShortCode(String shortCode); boolean deleteById(long id)" ]
+  }, {
+    "id" : "T4",
+    "title" : "ClickEventRepository and Analytical Queries (JDBC)",
+    "description" : "Implement ClickEventRepository with Spring JdbcTemplate for click persistence and indexed analytical aggregations (totalClicks, clicksPerDay, topReferrers, recentClicks), verified with @JdbcTest tests including cascade deletion.",
+    "dependsOn" : [ "T1", "T2", "T3" ],
+    "files" : [ "src/main/java/com/shortener/repository/ClickEventRepository.java", "src/test/java/com/shortener/repository/ClickEventRepositoryTest.java" ],
+    "acceptanceCriteria" : [ "ClickEventRepository durably inserts click events with UTC timestamp, UTC calendar date, and nullable referrer.", "Analytical queries accurately return total clicks, daily counts ordered by UTC date ascending, top referrers (mapping NULL referrer to 'direct') ordered by clicks descending then referrer ascending, and recent clicks ordered by clicked_at descending.", "Deleting a parent row in short_links cascades and removes all associated rows in click_events." ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.shortener.repository.ClickEventRepository: ClickEventRepository(org.springframework.jdbc.core.JdbcTemplate jdbcTemplate); com.shortener.domain.ClickEvent insert(long linkId, java.time.Instant clickedAt, java.time.LocalDate clickDate, String referrer); long countByLinkId(long linkId); java.util.List<com.shortener.dto.DailyClickCount> findDailyCountsByLinkId(long linkId); java.util.List<com.shortener.dto.ReferrerClickCount> findTopReferrersByLinkId(long linkId, int limit); java.util.List<com.shortener.dto.RecentClickItem> findRecentByLinkId(long linkId, int limit)" ]
+  }, {
+    "id" : "T5",
+    "title" : "Cryptographic TokenService and Base62 ShortCodeGenerator",
+    "description" : "Implement cryptographic TokenService (256-bit token generation, SHA-256 hashing, constant-time verification, header extraction) and Base62 ShortCodeGenerator with unit tests.",
+    "dependsOn" : [ "T1", "T2" ],
+    "files" : [ "src/main/java/com/shortener/service/TokenService.java", "src/main/java/com/shortener/service/ShortCodeGenerator.java", "src/test/java/com/shortener/service/TokenServiceTest.java", "src/test/java/com/shortener/service/ShortCodeGeneratorTest.java" ],
+    "acceptanceCriteria" : [ "TokenService generates 32-byte (256-bit) SecureRandom Base64URL-encoded tokens without padding, hashes tokens with SHA-256 into 64-char lowercase hex, and verifies tokens using MessageDigest.isEqual constant-time comparison.", "TokenService extracts management tokens from either 'Authorization: Bearer <token>' or 'X-Management-Token' headers.", "ShortCodeGenerator generates URL-safe Base62 codes of configured length (>= 7 chars) using SecureRandom and never emits reserved path prefixes (api, actuator, error, health, metrics)." ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.shortener.service.TokenService: TokenService(java.security.SecureRandom secureRandom); String generateToken(); String hashToken(String rawToken); boolean verifyToken(String rawToken, String expectedHexHash); String extractToken(String authorizationHeader, String managementTokenHeader)", "com.shortener.service.ShortCodeGenerator: ShortCodeGenerator(java.security.SecureRandom secureRandom, com.shortener.config.AppProperties properties); String generateCode(); boolean isReservedWord(String code)" ]
+  }, {
+    "id" : "T6",
+    "title" : "SSRF-Safe TargetUrlValidator",
+    "description" : "Implement SSRF-safe TargetUrlValidator enforcing URI syntax, length, scheme, userinfo, self-host, internal hostname, IPv4/IPv6 CIDR range blocking, and optional DNS address verification without outbound HTTP fetches.",
+    "dependsOn" : [ "T1", "T2" ],
+    "files" : [ "src/main/java/com/shortener/service/TargetUrlValidator.java", "src/test/java/com/shortener/service/TargetUrlValidatorTest.java" ],
+    "acceptanceCriteria" : [ "Accepts valid public http and https URLs up to 2048 characters without issuing any outbound HTTP requests.", "Rejects null/blank strings, > 2048 chars, ASCII control/CRLF characters, non-http/https schemes (javascript:, data:, file:, ftp:), embedded userinfo credentials, missing hosts, invalid ports, and URLs matching AppProperties.baseUrl host.", "Rejects localhost, *.localhost, *.local, *.internal, loopback (127.0.0.0/8, ::1), unspecified (0.0.0.0/8, ::), RFC1918 private ranges, RFC4193 ULA (fc00::/7), link-local & cloud metadata (169.254.0.0/16, fe80::/10, 169.254.169.254, fd00:ec2::254), CGNAT (100.64.0.0/10), multicast, broadcast, IPv4-mapped IPv6 literals, and non-standard octal/hex/integer IPv4 encodings.", "When AppProperties.resolveDns is true, inspects DnsResolver results and rejects hostnames resolving to any blocked internal/private IP address while incrementing validation failure metrics on any rejection." ],
+    "risk" : "HIGH",
+    "provides" : [ "com.shortener.service.TargetUrlValidator: TargetUrlValidator(com.shortener.config.AppProperties properties, com.shortener.config.DnsResolver dnsResolver, com.shortener.config.ShortenerMetrics metrics); String validateAndNormalize(String rawUrl); boolean isBlockedAddress(java.net.InetAddress address)" ]
+  }, {
+    "id" : "T7",
+    "title" : "Thread-Safe Bounded In-Memory Per-IP Rate Limiter",
+    "description" : "Implement a thread-safe, bounded-memory per-IP rate limiter (IpRateLimiter) with expired-first and LRU eviction, client IP extraction, and concurrency/eviction unit tests.",
+    "dependsOn" : [ "T1", "T2" ],
+    "files" : [ "src/main/java/com/shortener/service/IpRateLimiter.java", "src/test/java/com/shortener/service/IpRateLimiterTest.java" ],
+    "acceptanceCriteria" : [ "Enforces configurable max requests per sliding/fixed window per client IP, throwing RateLimitExceededException with accurate positive retryAfterSeconds and incrementing rate-limit rejection metrics when exceeded.", "Caps tracked IPs strictly at rateLimitMaxTrackedIps (default 10,000), evicting expired entries first and oldest LRU entry second so attacker IP churn cannot exhaust heap memory.", "Resolves client IP from remoteAddr by default, only parsing the left-most X-Forwarded-For IP when trustForwardedHeaders is explicitly enabled, and passes concurrent multi-threaded load tests." ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.shortener.service.IpRateLimiter: IpRateLimiter(com.shortener.config.AppProperties properties, java.time.Clock clock, com.shortener.config.ShortenerMetrics metrics); void checkLimit(String clientIp); String resolveClientIp(String remoteAddr, String xForwardedFor); int trackedIpCount()" ]
+  }, {
+    "id" : "T8",
+    "title" : "Core LinkService (Creation, Collision Retry, Auth, and Deletion)",
+    "description" : "Implement transactional LinkService orchestrating URL validation, collision-resilient short-code persistence, SHA-256 token hashing/verification, metadata lookup, shortUrl building, and hard deletion.",
+    "dependsOn" : [ "T1", "T2", "T3", "T5", "T6" ],
+    "files" : [ "src/main/java/com/shortener/service/LinkService.java", "src/test/java/com/shortener/service/LinkServiceTest.java" ],
+    "acceptanceCriteria" : [ "createLink validates target URL, generates an 8-char Base62 short code with collision retries up to maxCollisionRetries on DuplicateKeyException, stores only the SHA-256 token hash, increments link.creations metric, and returns CreateLinkResponse with one-time raw token and full shortUrl.", "getAuthorizedLink returns 404 (LinkNotFoundException) when code does not exist, 401 (MissingTokenException) when token is null/blank, and 403 (InvalidTokenException) when constant-time token hash verification fails.", "deleteLink verifies the management token, permanently deletes the link, and increments link.deletions metric." ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.shortener.service.LinkService: LinkService(com.shortener.repository.LinkRepository linkRepository, com.shortener.service.TargetUrlValidator urlValidator, com.shortener.service.ShortCodeGenerator codeGenerator, com.shortener.service.TokenService tokenService, com.shortener.config.AppProperties properties, java.time.Clock clock, com.shortener.config.ShortenerMetrics metrics); com.shortener.dto.CreateLinkResponse createLink(String rawUrl); com.shortener.domain.ShortLink resolveActiveLink(String code); com.shortener.domain.ShortLink getAuthorizedLink(String code, String rawToken); com.shortener.dto.LinkDetailsResponse getLinkDetails(String code, String rawToken); void deleteLink(String code, String rawToken); String buildShortUrl(String code)" ]
+  }, {
+    "id" : "T9",
+    "title" : "AnalyticsService (Click Persistence and Aggregated Metrics)",
+    "description" : "Implement transactional AnalyticsService for synchronous durable click recording with Referer sanitization and token-protected per-link analytics aggregation.",
+    "dependsOn" : [ "T1", "T2", "T4", "T8" ],
+    "files" : [ "src/main/java/com/shortener/service/AnalyticsService.java", "src/test/java/com/shortener/service/AnalyticsServiceTest.java" ],
+    "acceptanceCriteria" : [ "resolveAndRecordClick resolves an active link (throwing LinkNotFoundException without recording a click when absent), sanitizes Referer (strips control/CRLF chars, trims, converts blank to null, truncates to 512 chars), persists click_events with UTC timestamp and UTC date, and increments link.redirects metric.", "getAnalytics authenticates the per-link token via LinkService, applies default limits when query params are omitted, rejects limits outside 1..maxAnalyticsLimit with IllegalArgumentException, and returns totalClicks, clicksPerDay, topReferrers, and recentClicks." ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.shortener.service.AnalyticsService: AnalyticsService(com.shortener.service.LinkService linkService, com.shortener.repository.ClickEventRepository clickEventRepository, com.shortener.config.AppProperties properties, java.time.Clock clock, com.shortener.config.ShortenerMetrics metrics); com.shortener.domain.ShortLink resolveAndRecordClick(String code, String rawReferer); com.shortener.dto.LinkAnalyticsResponse getAnalytics(String code, String rawToken, Integer topLimit, Integer recentLimit); String sanitizeReferer(String rawReferer)" ]
+  }, {
+    "id" : "T10",
+    "title" : "WebSecurityFilter and GlobalExceptionHandler",
+    "description" : "Implement WebSecurityFilter for defensive security headers and bounded request payload enforcement, and GlobalExceptionHandler for consistent structured JSON ErrorResponse translation.",
+    "dependsOn" : [ "T1", "T2" ],
+    "files" : [ "src/main/java/com/shortener/config/WebSecurityFilter.java", "src/main/java/com/shortener/controller/GlobalExceptionHandler.java", "src/test/java/com/shortener/controller/WebSecurityAndExceptionHandlerTest.java" ],
+    "acceptanceCriteria" : [ "Every HTTP response includes X-Content-Type-Options: nosniff, X-Frame-Options: DENY, and Referrer-Policy: no-referrer.", "Requests whose Content-Length or streamed body exceeds AppProperties.maxRequestBytes are rejected with HTTP 413 Payload Too Large and a structured JSON ErrorResponse.", "GlobalExceptionHandler maps validation/malformed JSON/InvalidUrlException/IllegalArgumentException to 400, MissingTokenException to 401, InvalidTokenException to 403, LinkNotFoundException to 404, PayloadTooLargeException to 413, RateLimitExceededException to 429 with Retry-After header, and unexpected exceptions to 500 without leaking stack traces or tokens." ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.shortener.config.WebSecurityFilter: WebSecurityFilter(com.shortener.config.AppProperties properties, com.fasterxml.jackson.databind.ObjectMapper objectMapper, java.time.Clock clock)", "com.shortener.controller.GlobalExceptionHandler: GlobalExceptionHandler(java.time.Clock clock)" ]
+  }, {
+    "id" : "T11",
+    "title" : "LinkManagementController (/api/v1/links)",
+    "description" : "Implement LinkManagementController exposing POST /api/v1/links, GET /api/v1/links/{code}, GET /api/v1/links/{code}/analytics, and DELETE /api/v1/links/{code}, with WebMvc tests covering auth, validation, and 429 Retry-After behavior.",
+    "dependsOn" : [ "T1", "T2", "T5", "T7", "T8", "T9", "T10" ],
+    "files" : [ "src/main/java/com/shortener/controller/LinkManagementController.java", "src/test/java/com/shortener/controller/LinkManagementControllerTest.java" ],
+    "acceptanceCriteria" : [ "POST /api/v1/links enforces per-IP rate limiting via IpRateLimiter, validates input, creates the short link, and returns HTTP 201 Created with Location set to shortUrl and JSON body containing code, shortUrl, targetUrl, createdAt, and managementToken.", "GET /api/v1/links/{code} authenticates via Authorization: Bearer or X-Management-Token and returns HTTP 200 OK with LinkDetailsResponse (never exposing token or hash).", "GET /api/v1/links/{code}/analytics authenticates via management token, accepts optional topLimit and recentLimit query parameters, and returns HTTP 200 OK with LinkAnalyticsResponse.", "DELETE /api/v1/links/{code} authenticates via management token, deletes the link and its clicks, and returns HTTP 204 No Content." ],
+    "risk" : "MEDIUM",
+    "provides" : [ "com.shortener.controller.LinkManagementController: LinkManagementController(com.shortener.service.LinkService linkService, com.shortener.service.AnalyticsService analyticsService, com.shortener.service.TokenService tokenService, com.shortener.service.IpRateLimiter rateLimiter); org.springframework.http.ResponseEntity<com.shortener.dto.CreateLinkResponse> createLink(com.shortener.dto.CreateLinkRequest request, jakarta.servlet.http.HttpServletRequest servletRequest); org.springframework.http.ResponseEntity<com.shortener.dto.LinkDetailsResponse> getLinkDetails(String code, String authorization, String managementToken); org.springframework.http.ResponseEntity<com.shortener.dto.LinkAnalyticsResponse> getAnalytics(String code, Integer topLimit, Integer recentLimit, String authorization, String managementToken); org.springframework.http.ResponseEntity<Void> deleteLink(String code, String authorization, String managementToken)" ]
+  }, {
+    "id" : "T12",
+    "title" : "Public RedirectController (GET /{code})",
+    "description" : "Implement RedirectController handling public GET /{code:[0-9A-Za-z]{7,16}} redirects with anti-caching headers, CRLF header defense, and durable click recording, plus controller tests.",
+    "dependsOn" : [ "T1", "T2", "T9", "T10" ],
+    "files" : [ "src/main/java/com/shortener/controller/RedirectController.java", "src/test/java/com/shortener/controller/RedirectControllerTest.java" ],
+    "acceptanceCriteria" : [ "GET /{code:[0-9A-Za-z]{7,16}} resolves active links, records a click event with sanitized Referer, and returns HTTP 302 Found with exact Location header (guarded against CRLF characters), Cache-Control: no-store, no-cache, must-revalidate, max-age=0, and Pragma: no-cache.", "GET /{code} for unknown or deleted codes returns HTTP 404 Not Found with structured JSON ErrorResponse and records zero clicks.", "Reserved paths such as /api/** and /actuator/** never collide with the redirect mapping." ],
+    "risk" : "LOW",
+    "provides" : [ "com.shortener.controller.RedirectController: RedirectController(com.shortener.service.AnalyticsService analyticsService); org.springframework.http.ResponseEntity<Void> redirect(String code, String referer)" ]
+  }, {
+    "id" : "T13",
+    "title" : "End-to-End, Concurrency, Actuator, and Restart Durability Integration Tests",
+    "description" : "Add full-stack @SpringBootTest HTTP integration tests covering all acceptance criteria (AC-1..AC-13), SSRF/rate-limit enforcement, concurrent redirect click accuracy, Actuator health/metrics, and file-backed H2 restart durability.",
+    "dependsOn" : [ "T1", "T3", "T4", "T11", "T12" ],
+    "files" : [ "src/test/java/com/shortener/integration/UrlShortenerEndToEndIT.java", "src/test/java/com/shortener/integration/FilePersistenceRestartIT.java" ],
+    "acceptanceCriteria" : [ "End-to-end HTTP integration tests verify the complete lifecycle: create link (201), redirect multiple times with and without Referer (302 + anti-cache headers), inspect metadata (200), verify analytics aggregations (200), verify 401/403 on missing/wrong token, delete link (204), and verify 404 on subsequent redirect/lookup/analytics/delete.", "Concurrency test verifies parallel link creations and parallel redirects lose zero click counts and produce zero duplicate short codes.", "GET /actuator/health returns HTTP 200 with status UP, and Micrometer counters reflect link creations, redirects, deletions, validation failures, and rate-limit rejections.", "Restart durability test using a file-backed H2 database in @TempDir proves links and recorded click events persist intact across full Spring context shutdown and restart." ],
+    "risk" : "MEDIUM",
+    "provides" : [ ]
+  } ],
+  "decisions" : [ {
+    "id" : "D-PLAN-1",
+    "statement" : "Initialize database schema via src/main/resources/schema.sql (with CREATE TABLE IF NOT EXISTS and CREATE INDEX IF NOT EXISTS) and implement repositories with Spring JdbcTemplate against file-backed H2 in runtime and isolated in-memory H2 in tests.",
+    "rationale" : "Spring Boot's built-in SQL initialization via schema.sql paired with spring-boot-starter-jdbc (JdbcTemplate) and file-backed H2 satisfies durable storage, atomic cascading deletes, and indexed UTC analytics queries using exclusively allowlisted dependencies.",
+    "alternatives" : [ "spring-boot-starter-data-jpa with Hibernate entities (rejected: unnecessary ORM complexity for two tables and dialect differences in UTC date grouping and cascading deletes)", "External Flyway or Liquibase migration libraries (rejected: neither artifactId is on the organisation Maven dependency allowlist)" ],
+    "assumption" : false,
+    "confidence" : 0.96
+  }, {
+    "id" : "D-PLAN-2",
+    "statement" : "Register shared Clock (UTC), SecureRandom, DnsResolver, and ShortenerMetrics beans in T1 scaffolding so all services share consistent, testable infrastructure.",
+    "rationale" : "Providing java.time.Clock, java.security.SecureRandom, and a functional com.shortener.config.DnsResolver bean from T1 AppConfig allows downstream tasks to deterministically test time-window eviction, token generation, and DNS resolution without network calls.",
+    "alternatives" : [ "Hardcode InetAddress.getAllByName directly inside TargetUrlValidator (rejected: makes deterministic unit testing of DNS rebinding/private IP resolution brittle and slow in offline CI environments)" ],
+    "assumption" : false,
+    "confidence" : 0.95
+  }, {
+    "id" : "D-PLAN-3",
+    "statement" : "Enforce request body size limits in WebSecurityFilter via both Content-Length check and a bounded ServletInputStream wrapper, returning HTTP 413 Payload Too Large as structured JSON.",
+    "rationale" : "Wrapping the servlet request input stream in WebSecurityFilter to enforce a strict byte limit (default 8192 bytes) alongside Content-Length inspection protects the service against oversized payload floods regardless of transfer encoding.",
+    "alternatives" : [ "Rely solely on Content-Length header check for request size limiting (rejected: chunked transfer encoding omits Content-Length and could bypass a header-only check)" ],
+    "assumption" : true,
+    "confidence" : 0.93
+  }, {
+    "id" : "D-PLAN-4",
+    "statement" : "Include a dedicated restart durability integration test using a JUnit @TempDir file-backed H2 URL across two sequential Spring context lifecycles.",
+    "rationale" : "Starting two sequential Spring ApplicationContexts pointed at the same temporary H2 database file in JUnit @TempDir deterministically proves durable persistence across restarts without polluting the workspace.",
+    "alternatives" : [ "Test only against in-memory H2 (rejected: fails to verify AC-12 requiring links and click events to survive application restarts on a file-backed H2 store)" ],
+    "assumption" : false,
+    "confidence" : 0.97
+  } ]
+}

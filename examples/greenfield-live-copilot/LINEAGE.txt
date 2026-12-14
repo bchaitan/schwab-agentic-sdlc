@@ -1,0 +1,168 @@
+? requirements     RequirementSpec ec89e501f34b  <- []
+      D-REQ-1 [assumption] Protect management endpoints with a static API key from environment; disabled when unset.
+         why: Anonymous delete/analytics on an internet-facing service is unsafe; Spring Security is not on the allowlist so a simple filter is implemented in-house.
+      D-REQ-2 [assumption] Use HTTP 302 for redirects.
+         why: Ensures every visit hits the service so clicks are recorded and links can be deleted effectively.
+      D-REQ-3 SSRF/open-redirect defence is performed by validating the URL (scheme, host, DNS resolution against private ranges) at creation time, with no server-side fetching of targets.
+         why: The service never requests the target, so SSRF risk is limited to storing dangerous targets; checking at creation blocks internal-network links being served from a trusted domain.
+      D-REQ-4 Implement the per-IP rate limiter in-house (in-memory token/fixed-window), no bucket4j or similar.
+         why: Dependency allowlist forbids extra libraries; single-instance limitation documented.
+      D-REQ-5 [assumption] Store data in a relational DB with schema.sql; H2 file for default, configurable URL for production.
+         why: Durable click storage with SQL aggregation for per-day and top-referrer analytics; H2 is the only allowlisted DB driver.
+      D-REQ-6 [assumption] Click recording is synchronous in the redirect path, with failures caught, logged and metered.
+         why: Guarantees durability per redirect with simple design; a failure should not block the user's redirect.
+? impact_analysis  Map1            76dd1f84fbe6  <- []
+? design           DesignDoc       a7fe3a2c9594  <- ["requirements:ec89e501f34b"]
+      D-DES-1 Single Maven module with layered packages (web, service, repository, domain, config) and constructor injection throughout.
+         why: Smallest design that meets requirements and stays testable; greenfield service with no need for multi-module.
+      D-DES-2 Implement API-key and rate-limit as servlet OncePerRequestFilters (ordered: security headers, rate limit, API key) rather than Spring Security or interceptors.
+         why: Spring Security is not allowlisted; filters run before controller binding so unauthorised or throttled requests do no work. Filters write JSON errors using the same ErrorResponse shape.
+      D-DES-3 [assumption] Adopt AMB-1 assumption: management endpoints need X-API-Key from env APP_ADMIN_API_KEY; if unset they return 403; key compared in constant time; key never logged.
+         why: Safe by default for an internet-exposed service and consistent with D-REQ-1; metrics endpoint is not exposed unauthenticated beyond health and info and counters carry no PII.
+      D-DES-4 Short code is 8 random base62 characters from SecureRandom; insert relies on the DB UNIQUE constraint and retries up to 5 times on DataIntegrityViolationException, each attempt in a fresh transaction, then 500.
+         why: Satisfies 7+ chars, non-sequential and collision safety without a read-then-write race. 62^8 keeps collision odds negligible.
+      D-DES-5 UrlValidator is a pure, injectable component with a HostResolver abstraction. It resolves every A/AAAA record of the host at creation and rejects if any is blocked. Numeric IP forms are normalised before classification. Redirects are issued with the stored URL only and never re-resolved (per D-REQ-3).
+         why: Meets FR-8/FR-9 and keeps the hot path free of DNS. Documented residual risk: DNS rebinding after creation because the service never fetches the target itself.
+      D-DES-6 Self-redirect prevention compares the target host (case-insensitive, with port normalisation) against the host of app.base-url and rejects a match.
+         why: Prevents redirect loops per FR-9 using only configuration that already exists.
+      D-DES-7 Rate limiter is a fixed-window per-IP counter in a ConcurrentHashMap with Clock injection, atomic compute per key, scheduled eviction of expired windows, and a max-entries cap. Retry-After is the seconds left in the window. X-Forwarded-For is honoured only when app.trusted-proxy=true, using the last entry appended by the trusted proxy.
+         why: Simple, deterministic and testable; satisfies NFR-3 and FR-10. Fixed window permits up to 2N burst across a window boundary, which is acceptable here.
+      D-DES-8 [assumption] ClickService.record runs synchronously in a separate REQUIRES_NEW transaction after the link lookup, wrapped in try/catch; failures are logged without IP or URL and increment the clicks.record.failures counter; the redirect still returns 302.
+         why: Durability per redirect without coupling redirect success to the write, per FR-4 and D-REQ-6. The link lookup is a single indexed query so the p95 target is feasible.
+      D-DES-9 [assumption] Schema is managed with schema.sql using portable CREATE TABLE IF NOT EXISTS and spring.sql.init.mode=always; Hibernate ddl-auto=none. H2 file default is jdbc:h2:file:./data/shortener, overridable with SPRING_DATASOURCE_URL, USERNAME and PASSWORD env vars. Tests use in-memory H2.
+         why: Flyway and Liquibase are not allowlisted. A repeatable, idempotent schema.sql is sufficient for the initial schema. H2 is the only allowlisted driver, so a production RDBMS needs its driver added later, which requires a human allowlist change.
+      D-DES-10 Analytics use SQL aggregates through Spring Data repository queries and the per-day bucket is computed in UTC. The default window is the last 30 days; from/to are inclusive dates, from must not be after to, and the range is capped (e.g. 366 days). Missing referrer is mapped to 'direct' in the service or via COALESCE. Recent limit is capped at 100 and topN at 100.
+         why: Avoids loading all clicks into memory and uses the (link_id, clicked_at) index. Bounds prevent expensive queries from a crafted request.
+      D-DES-11 [assumption] Implement the optional expiry (FR-14) minimally: nullable expires_at on links, validated as a future instant at creation; expired links return 404 on redirect and lookup.
+         why: Low cost since the column and check are trivial, and it avoids a later migration.
+      D-DES-12 Referrer is sanitised by ReferrerSanitizer: reject control characters, require an absolute http(s) URI, truncate to 2048, store null otherwise. Stored as sent apart from this; never used as a redirect target.
+         why: Meets FR-15 and prevents log injection and oversized data.
+      D-DES-13 Errors are produced by one GlobalExceptionHandler plus a shared JSON writer for filters: {status, error (stable code such as VALIDATION_FAILED, NOT_FOUND, RATE_LIMITED, UNAUTHORIZED, FORBIDDEN, INTERNAL_ERROR), message}. The 500 message is generic and the server.error settings suppress stack traces and messages.
+         why: Satisfies FR-12 and NFR-3 consistently across the controller and filter layers.
+      D-DES-14 Logging uses SLF4J with key=value messages and logs only the link code and outcome; client IPs are never logged for clicks, and rate-limit rejections log only a truncated or hashed IP. Request/response bodies and the API key are never logged.
+         why: Meets NFR-6 with minimal PII.
+      D-DES-15 Redirect route is GET /{code:[0-9A-Za-z]{7,32}}. Reserved prefixes api and actuator are never valid codes because of the length and character constraints.
+         why: Prevents the catch-all path from shadowing API and actuator routes and from matching arbitrary input.
+? plan             Plan            bf77363d4589  <- ["design:a7fe3a2c9594","impact_analysis:76dd1f84fbe6"]
+      D-PLAN-1 Base package is com.example.shortener, with subpackages config, domain, repository, service and web. T1 owns all scaffolding: pom.xml, the application class, application.yml, AppProperties (a record registered by @ConfigurationPropertiesScan) and AppConfig (Clock bean plus @EnableScheduling).
+         why: Scaffolding first, so every later task can compile and test against shared beans.
+      D-PLAN-2 clicks.clicked_at and links.created_at/expires_at are plain TIMESTAMP columns holding UTC, with hibernate.jdbc.time_zone=UTC. Per-day bucketing uses CAST(clicked_at AS DATE) in native queries.
+         why: This avoids dialect-specific AT TIME ZONE syntax, so the day bucketing is portable and index-friendly. It still satisfies NFR-8 because every stored value is UTC.
+      D-PLAN-3 ClickService and LinkService use a TransactionTemplate (PROPAGATION_REQUIRES_NEW) built from PlatformTransactionManager instead of @Transactional. ClickService.recordClick catches every exception, including commit-time ones.
+         why: With @Transactional, a commit failure would surface in the proxy after the method's try/catch and would break the redirect. A template inside the catch scope contains it. It also gives a fresh transaction per short-code retry.
+      D-PLAN-4 Filters (SecurityHeadersFilter, RateLimitFilter, ApiKeyFilter) are not @Component. They are registered only through FilterRegistrationBean beans in FilterConfig, which sets their order and URL patterns.
+         why: This prevents double registration and keeps the ordering explicit.
+      D-PLAN-5 [assumption] The in-memory rate limiter fails closed when the key map is at maxEntries after eviction of expired windows: new keys are rejected with the remaining window as Retry-After.
+         why: This bounds memory use under an IP-flood attack. The trade-off is that legitimate new clients may be throttled during the attack, which is documented.
+      D-PLAN-6 [assumption] A host that does not resolve at creation time is rejected with 400 (InvalidUrlException).
+         why: A host that cannot be verified cannot be proven safe against SSRF, so failing closed is the safe default.
+      D-PLAN-7 [assumption] Expired and unknown links give 404 for redirect, lookup and analytics, via LinkService.getActive. DELETE uses a lookup that ignores expiry, so expired links can still be deleted.
+         why: This is consistent with D-DES-11 and lets admins clean up expired data.
+      D-PLAN-8 No new dependencies are needed. All tests use spring-boot-starter-test (JUnit 5, AssertJ, Mockito, MockMvc). Integration tests are named *Test so the default surefire run executes them under mvn test.
+         why: Meets NFR-4 and the acceptance criterion that mvn test passes.
+      D-PLAN-9 [assumption] The actuator metrics endpoint stays exposed (health, info, metrics) without the API key. Only counters without PII are published.
+         why: This follows D-DES-3. Exposing it is a documented risk, and operators can restrict it at the network layer.
+? implement        ChangeSet       de11163b1538  <- ["plan:bf77363d4589"]
+? security_review  SecurityReport  63579de57736  <- ["implement:de11163b1538"]
+? test             TestReport      a36a0e357b50  <- ["implement:de11163b1538"]
+? docs             ChangeSet       0050ec848262  <- ["implement:de11163b1538"]
+? implement        ChangeSet       2c9ce5940e20  <- ["plan:bf77363d4589"]
+      D-T1-1 AppProperties is a Java record with @ConfigurationProperties("app") and @DefaultValue on nested records and scalar components.
+         why: Constructor binding gives immutable config; defaults match the contract so the test can bind an empty environment.
+      D-T1-2 No dependency beyond the allowlist is added; the Spring Boot parent is 3.3.5 and java.version is 17.
+         why: Meets the org policy; the 3.3.x line is a current stable release.
+      D-T1-3 The default admin API key is empty so management endpoints return 403 until APP_ADMIN_API_KEY is set; the test profile sets test-admin-key.
+         why: Safe by default, consistent with D-DES-3.
+      D-T1-4 Scheduling is enabled in AppConfig, which also defines a UTC Clock bean.
+         why: The rate limiter eviction task needs @EnableScheduling.
+      D-T2-1 Click stores link_id as a plain long column rather than a JPA relation; the foreign key with ON DELETE CASCADE lives only in schema.sql.
+         why: Matches the provided constructor Click(long linkId, ...) and avoids loading Link entities on the hot path.
+      D-T2-2 Timestamps are stored as TIMESTAMP (no zone) holding UTC values. Daily bucketing uses CAST(clicked_at AS DATE) in native SQL.
+         why: With hibernate jdbc time_zone=UTC the stored value is UTC, so the cast yields the UTC date. This follows the task acceptance criteria, which specify TIMESTAMP.
+      D-T3-1 Validation messages are fixed generic strings; submitted values are never echoed. Exception messages from InvalidUrlException/InvalidRequestException are passed through because the producers write them without the full URL.
+         why: Satisfies the requirement not to echo full submitted URLs.
+      D-T3-2 The handler test uses standalone MockMvc with a throwing test controller, so no Spring context is needed.
+         why: Fast and isolated.
+      D-T4-1 parseNumericHost handles IPv4 in 1-4 part forms (decimal, 0x hex, leading-0 octal) with the last part filling the remaining bytes. IPv6 is accepted only when the host contains ':' and consists solely of hex digits, ':' and '.'. Anything else returns null.
+         why: This normalises the alternate IP notations that a hostname-only check would miss. It never triggers a DNS lookup, because InetAddress.getByName is called only on validated literals.
+      D-T4-2 [assumption] isBlocked also blocks IPv6 multicast (ff00::/8) and the documentation prefix 2001:db8::/32, beyond the listed ranges.
+         why: Both are non-routable and have no legitimate redirect targets; extra strictness is safe.
+      D-T9-1 Fixed-window limiter stores an immutable Window(startMillis,count) per key and updates it via ConcurrentHashMap.compute; the window is 60 s measured from the first request of the key.
+         why: compute is atomic per key, so concurrent callers allow exactly N.
+      D-T9-2 When the map holds maxEntries or more entries, a new unknown key is rejected with a 60 s Retry-After (fail closed). A stale entry for the key itself is reset normally. An eviction pass runs once before rejecting.
+         why: Bounds memory use. The eviction pass avoids rejecting new keys because of stale entries.
+      D-T9-3 The size cap check runs inside compute, using map.size() as an approximate count.
+         why: ConcurrentHashMap.size() is only approximate, but that is acceptable for a soft cap. Calling size() inside compute on the same map is allowed because it does not modify the map.
+      D-T5-1 Length is checked first, then URI is parsed with java.net.URI. The host is taken from getHost(), with a fallback to the raw authority for IPv6 and odd forms. Rejection happens as soon as any rule fails. Messages are generic and never echo the URL.
+         why: Avoids leaking user input in errors and keeps the checks ordered cheaply to expensively, with DNS last.
+      D-T5-2 Unresolvable hosts, an empty resolver result and resolver runtime failures are all rejected (fail closed).
+         why: The service never fetches the target, but an unresolvable host cannot be verified as safe.
+      D-T5-3 [assumption] The self-host check compares the lowercase host plus the port normalised to the scheme default, so a different port on the same host is allowed.
+         why: Loop prevention should target the service's own origin, and the acceptance criteria require case-insensitive matching with default ports normalised.
+      D-T6-1 AppMetrics registers its five counters eagerly in the constructor and exposes one method per counter.
+         why: Eager registration makes the counters visible at 0 and the names are fixed by the task contract.
+      D-T6-2 ClickService uses TransactionTemplate with PROPAGATION_REQUIRES_NEW and catches Exception around the whole call, logging only the linkId at WARN.
+         why: Keeps a failed insert from affecting the caller's transaction, and keeps referrer, IP and URL out of the logs.
+      D-T7-1 Each create attempt runs in its own REQUIRES_NEW TransactionTemplate with saveAndFlush, catching DataIntegrityViolationException; after 5 failures an IllegalStateException is thrown.
+         why: A fresh transaction per attempt avoids rollback-only state after a unique violation, as the contract requires.
+      D-T7-2 delete and getDetails use TransactionTemplate programmatically; delete ignores expiry and removes clicks first, then the link.
+         why: The constructor takes a PlatformTransactionManager, so no proxy-based @Transactional is needed and the tests can run without Spring.
+      D-T7-3 The URL is validated before any transaction opens, and expiresAt is checked against clock.instant() (expiresAt must be strictly after now).
+         why: Nothing is saved on invalid input; a present or past expiry is rejected.
+      D-FIX-1 Set the Link id via ReflectionTestUtils in the test and verify deleteByLinkId with that id.
+         why: The entity has no id setter and the service is correct. The test used an unsaved entity and a meaningless matcher expression.
+      D-T10-1 Filters are annotated with neither @Component nor @WebFilter. They are created as beans through FilterConfig @Bean methods wrapped in FilterRegistrationBean, so each is registered exactly once.
+         why: A filter that is also a @Component would be auto-registered a second time by Spring Boot. Defining the filter inside the FilterRegistrationBean avoids that.
+      D-T10-2 ApiKeyFilter protects any /api/links/** path except POST /api/links itself. It is registered on /api/links/*, and shouldNotFilter is also implemented so the filter is correct when invoked directly.
+         why: The task requires every method on /api/links/** to be guarded, and the URL pattern /api/links/* does not match /api/links itself.
+      D-T10-3 The rate limit filter is registered on /api/links and its check is applied only when the method is POST and the path is exactly /api/links. Trailing-slash variants are treated the same way.
+         why: This matches the acceptance criterion that only the creation endpoint is limited and GET requests are untouched.
+      D-T8-1 Day range is built from LocalDate bounds converted to UTC Instants (from at 00:00 inclusive, to+1 day at 00:00 exclusive); the days are sparse and taken directly from the repository rows.
+         why: Matches the acceptance criteria and keeps time-zone independence by using ZoneOffset.UTC explicitly.
+      D-T8-2 The link is resolved through LinkService.getActive, so expired or absent links give LinkNotFoundException. Validation runs before the link lookup.
+         why: Uses the existing contract, and invalid input fails fast.
+      D-T8-3 Daily row dates are converted from java.sql.Date, LocalDate or other date types (via toString parsing as a fallback); counts via Number.longValue().
+         why: Native query drivers may return different date types.
+      D-T11-1 RedirectController returns 302 with Location and Cache-Control no-store; the target is taken only from the stored link. On LinkNotFoundException it calls metrics.redirectNotFound() and rethrows so GlobalExceptionHandler produces the 404.
+         why: Keeps the error shape consistent and records no click for unknown codes.
+      D-T11-2 CreateLinkRequest uses @NotBlank and @Size(max=8192) only. The 2048-character rule is left to UrlValidator.
+         why: The documented LENGTH reason is produced in one place, and the DTO @Size is only a generic guard against oversized bodies.
+      D-T11-3 Tests use standalone MockMvc with Mockito mocks and GlobalExceptionHandler as controller advice, plus a LocalValidatorFactoryBean so @Valid works.
+         why: Fast tests with no Spring context, as the task specifies.
+      D-REPAIR-1 Exclude the exact actuator segment from the redirect route.
+         why: The eight-character segment matches the original code regex, causing a mocked lookup and a 500 instead of a 404.
+      D-FIX-1 Map NoHandlerFoundException to 404 NOT_FOUND in GlobalExceptionHandler.
+         why: Unmatched paths raise NoHandlerFoundException (e.g. standalone MockMvc), which fell through to the generic 500 handler.
+      D-T12-1 The controller test uses standalone MockMvc with GlobalExceptionHandler and a Mockito-mocked AnalyticsService.
+         why: Fast, with no Spring context or DB. It verifies the JSON shape, parameter passing and error mapping.
+      D-T12-2 The controller returns the service's AnalyticsResult directly, with no new DTO.
+         why: The provides contract specifies that return type. Jackson serializes the records as total, clicksPerDay, topReferrers and recentClicks.
+      D-T12-3 The standalone test configures a Jackson converter with JavaTimeModule and WRITE_DATES_AS_TIMESTAMPS disabled.
+         why: Standalone MockMvc does not use Boot's ObjectMapper, so ISO-8601 output must be set explicitly to match production.
+      D-T13-1 The 403 'no key configured' tests run in ValidationAndErrorsIntegrationTest, whose context has a blank admin key, while the 401 tests and the 500 path run in FullFlowIntegrationTest with a key configured.
+         why: Gives the separate application context the task asks for without @Nested context-configuration ambiguity.
+      D-T13-2 [assumption] The 500 path is triggered with @SpyBean LinkService, stubbing getDetails to throw an IllegalStateException on a specific code.
+         why: Exercises the real GlobalExceptionHandler and filter chain without changing production code.
+      D-T13-3 Each test class uses its own in-memory H2 URL through @TestPropertySource.
+         why: Isolates data between cached application contexts and does not depend on the content of application-test.yml.
+      D-T14-1 HealthIntegrationTest uses @SpringBootTest with MockMvc and an in-memory H2 URL. The DB-down test closes the HikariDataSource and is marked @DirtiesContext.
+         why: Closing the pool makes the db health indicator report DOWN, so readiness returns 503. It does not depend on mocks.
+      D-T14-2 PersistenceRestartTest uses SpringApplicationBuilder to start two contexts manually on a JUnit @TempDir file H2 URL, with web environment NONE.
+         why: This tests durability directly via repositories without needing HTTP ports.
+      D-T14-3 [assumption] Health tests use a TestRestTemplate-free approach: a random-port-less MockMvc with @AutoConfigureMockMvc.
+         why: MockMvc includes the actuator endpoints when the management port is the same as the server port, which is the default.
+      D-FIX-1 [assumption] Make the restart test use a unique link code and pass the datasource URL as a command-line argument so it cannot be overridden or collide with leftover state.
+         why: The unique violation on code 'restart1' shows the row already existed when the test inserted it; a unique code plus highest-priority URL removes dependence on shared state.
+? security_review  SecurityReport  63579de57736  <- ["implement:2c9ce5940e20"]
+? test             TestReport      a6ff7cff79a3  <- ["implement:2c9ce5940e20"]
+? docs             ChangeSet       7cd070bdb176  <- ["implement:2c9ce5940e20"]
+      D-DOC-1 [assumption] README uses `mvn` (not `./mvnw`) and `target/*.jar` as the artifact path.
+         why: The existing README uses mvn and the file list shows no mvnw. The exact artifactId and version were not visible, so the jar is referenced by glob.
+      D-DOC-2 [assumption] Nested JSON field names in the analytics example (date/count, referrer/count, clickedAt/referrer) are illustrative. The top-level names (total, clicksPerDay, topReferrers, recentClicks) come from the design.
+         why: The DTO source was not provided, so the inner names could not be confirmed.
+      D-DOC-3 The docs describe the implemented behaviour where it differs from the design: /actuator/metrics is unauthenticated, and the 366-day analytics range cap and a 400 for invalid parameters are taken from the design.
+         why: The task requires documenting the code as built and noting differences. The README already states that metrics are unauthenticated.
+      D-DOC-4 Documentation is split into README.md, CHANGELOG.md, docs/api.md and docs/configuration.md.
+         why: Keeps the README focused on the build and run workflow and puts reference detail in docs/.
+? release_review   ReleaseReport   567e096f719a  <- ["test:a6ff7cff79a3","security_review:63579de57736","docs:7cd070bdb176"]
+(? current artifact, ? superseded by retry or re-plan)

@@ -1,0 +1,92 @@
+{
+  "summary" : "Layered Java 17 and Spring Boot 3 architecture for a production-ready URL shortener with durable click analytics, using Spring Web, Spring Validation, Spring JDBC with schema.sql and file-backed H2, and Spring Boot Actuator/Micrometer within the strict Maven allowlist. The design enforces SSRF-safe target URL validation, 256-bit SHA-256 hashed per-link management tokens, bounded in-memory per-IP creation rate limiting, defensive HTTP headers, and anti-cached HTTP 302 redirects backed by indexed UTC click persistence.",
+  "components" : [ "config.AppProperties: Type-safe @ConfigurationProperties binding baseUrl, short-code length and retry attempts, rate-limit capacity/window/maxTrackedIps/trustForwardedHeaders, analytics default/max limits, request size limit, and DNS resolution mode.", "config.WebSecurityFilter: OncePerRequestFilter applying defensive HTTP headers (X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy: no-referrer), rejecting oversized JSON payloads (HTTP 413/400), and guarding against CRLF injection.", "config.MetricsConfig: Registers and wraps Micrometer counters for link.creations, link.redirects, link.deletions, link.validation.failures, and link.ratelimit.rejections.", "controller.LinkManagementController: REST controller under /api/v1/links handling POST link creation (HTTP 201), token-authenticated GET metadata lookup (HTTP 200), GET click analytics (HTTP 200), and DELETE hard removal (HTTP 204).", "controller.RedirectController: Public controller handling GET /{code:[0-9A-Za-z]{7,16}} to resolve active links, trigger durable click persistence, and return HTTP 302 Found with Location and Cache-Control: no-store, no-cache, must-revalidate, max-age=0.", "controller.GlobalExceptionHandler: @RestControllerAdvice translating validation, authentication (401/403), not-found (404), rate-limit (429 with Retry-After header), payload-too-large, and unexpected errors into a consistent structured JSON ErrorResponse without stack traces or secrets.", "service.LinkService: Core transactional service orchestrating URL validation, SecureRandom Base62 short-code generation with collision retry, token generation/hashing/constant-time verification, link lookup, hard deletion, and shortUrl construction.", "service.AnalyticsService: Transactional service recording sanitized click events on redirect and querying aggregated per-link metrics (totalClicks, UTC clicksPerDay, topReferrers, and recentClicks) within bounded limits.", "service.TargetUrlValidator: SSRF-safe URL validator enforcing http/https schemes, <= 2048 character length, valid host/port, absence of userinfo credentials or control characters, non-self-referential host, and rejection of localhost, loopback, private RFC1918/RFC4193, link-local, CGNAT, multicast, broadcast, and cloud-metadata IP ranges without issuing outbound HTTP requests.", "service.TokenService: Cryptographic utility generating 256-bit SecureRandom Base64URL management tokens, computing SHA-256 hex digests for storage, extracting tokens from Authorization Bearer or X-Management-Token headers, and performing constant-time byte comparison via MessageDigest.isEqual.", "service.IpRateLimiter: Thread-safe bounded in-memory per-IP rate limiter using a sliding/fixed window counter map with LRU/expiry eviction cap to prevent heap exhaustion under IP churn.", "repository.LinkRepository: Spring JDBC (JdbcTemplate) repository for short_links supporting atomic insert with duplicate-key detection, find-by-code, and delete-by-id.", "repository.ClickEventRepository: Spring JDBC (JdbcTemplate) repository for click_events supporting durable insert and indexed analytical queries for total count, UTC daily counts, top referrers, and recent events." ],
+  "endpoints" : [ {
+    "method" : "POST",
+    "path" : "/api/v1/links",
+    "description" : "Create a new short link for a validated public http/https target URL; rate-limited per client IP; returns 201 Created with short code, shortUrl, targetUrl, UTC createdAt, and one-time secret managementToken."
+  }, {
+    "method" : "GET",
+    "path" : "/{code}",
+    "description" : "Public redirect endpoint resolving an active short code, durably recording a click event (UTC timestamp and sanitized Referer), and returning 302 Found with Location and no-store Cache-Control headers, or 404 Not Found."
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/links/{code}",
+    "description" : "Retrieve metadata (code, shortUrl, targetUrl, UTC createdAt) for an existing short link; protected by per-link management token via Authorization: Bearer or X-Management-Token header."
+  }, {
+    "method" : "DELETE",
+    "path" : "/api/v1/links/{code}",
+    "description" : "Permanently delete a short link and cascade-delete all associated click events; protected by per-link management token; returns 204 No Content."
+  }, {
+    "method" : "GET",
+    "path" : "/api/v1/links/{code}/analytics",
+    "description" : "Retrieve click analytics (totalClicks, UTC clicksPerDay, topReferrers, recentClicks) with optional bounded topLimit and recentLimit query parameters; protected by per-link management token."
+  }, {
+    "method" : "GET",
+    "path" : "/actuator/health",
+    "description" : "Spring Boot Actuator liveness/readiness health endpoint verifying application and H2 datasource connectivity."
+  }, {
+    "method" : "GET",
+    "path" : "/actuator/metrics",
+    "description" : "Spring Boot Actuator metrics endpoint exposing operational Micrometer counters and JVM/HTTP metrics."
+  } ],
+  "dataModel" : [ "Table short_links (initialized via schema.sql): id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, short_code VARCHAR(16) NOT NULL, target_url VARCHAR(2048) NOT NULL, token_hash CHAR(64) NOT NULL, created_at TIMESTAMP WITH TIME ZONE NOT NULL.", "Constraint uk_short_links_code: UNIQUE index on short_links(short_code) guaranteeing collision-free short codes under concurrent writes and O(log n) redirect lookups.", "Table click_events (initialized via schema.sql): id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, link_id BIGINT NOT NULL, clicked_at TIMESTAMP WITH TIME ZONE NOT NULL, click_date DATE NOT NULL, referrer VARCHAR(512) NULL.", "Constraint fk_click_events_link: FOREIGN KEY (link_id) REFERENCES short_links(id) ON DELETE CASCADE ensuring permanent atomic purge of click history when a link is deleted.", "Index idx_click_events_link_clicked_at: Composite index on click_events(link_id, clicked_at DESC) accelerating recent-clicks pagination and per-link counts.", "Index idx_click_events_link_date: Composite index on click_events(link_id, click_date) accelerating UTC daily aggregation without runtime timezone conversion drift.", "Index idx_click_events_link_referrer: Composite index on click_events(link_id, referrer) accelerating top-referrer grouping queries.", "DTOs (immutable Java 17 records): CreateLinkRequest(url), CreateLinkResponse(code, shortUrl, targetUrl, createdAt, managementToken), LinkDetailsResponse(code, shortUrl, targetUrl, createdAt), LinkAnalyticsResponse(code, totalClicks, clicksPerDay, topReferrers, recentClicks), DailyClickCount(date, clicks), ReferrerClickCount(referrer, clicks), RecentClickItem(clickedAt, referrer), ErrorResponse(timestamp, status, error, message, path)." ],
+  "risks" : [ "DNS Rebinding on Redirect Targets: A public domain that passes validation at creation time could later resolve in a visitor's browser to an internal IP; mitigated by strict hostname/IP literal validation at creation, optional server-side DNS address validation, and never making server-side HTTP requests.", "Single-Node H2 File Locking and Write Contention: Embedded file-backed H2 limits horizontal multi-instance scaling and very high write concurrency; mitigated by lightweight indexed JDBC inserts and externalized Spring datasource configuration allowing straightforward migration once other JDBC drivers are allowlisted.", "In-Memory Rate Limiter Eviction Under Extreme DDoS: When unique attacker IPs exceed maxTrackedIps (10,000) within a single 60-second window, LRU eviction could reset counters for older IPs; mitigated by purging expired windows before LRU eviction, keeping per-entry state tiny, and recommending upstream edge/WAF throttling in production.", "X-Forwarded-For Spoofing Behind Misconfigured Proxies: Trusting forwarded headers directly from the internet allows trivial IP rotation; mitigated by defaulting trustForwardedHeaders to false and relying on socket remoteAddr unless explicitly enabled behind a trusted reverse proxy." ],
+  "decisions" : [ {
+    "id" : "D-DES-1",
+    "statement" : "Use Spring JDBC (JdbcTemplate) with schema.sql migrations against a configurable file-backed H2 datasource for runtime durability, storing both UTC clicked_at timestamp and UTC click_date date on click_events.",
+    "rationale" : "Using spring-boot-starter-jdbc (JdbcTemplate) with explicit schema.sql and file-backed H2 in production (and isolated in-memory H2 in tests) keeps SQL aggregations simple, fast, and deterministic while complying strictly with the approved dependency allowlist. Storing an explicit UTC click_date DATE column computed in Java from Instant at ZoneOffset.UTC eliminates JVM/database local timezone drift in daily analytics.",
+    "alternatives" : [ "spring-boot-starter-data-jpa with Hibernate ORM (rejected: adds ORM overhead and H2/Hibernate dialect variance for UTC date grouping and cascading bulk deletes).", "In-memory H2 for runtime (rejected: loses data across restarts, violating AC-12 and NFR-4).", "PostgreSQL JDBC driver (rejected: violates organisation Maven dependency allowlist)." ],
+    "assumption" : true,
+    "confidence" : 0.94
+  }, {
+    "id" : "D-DES-2",
+    "statement" : "Generate 8-character Base62 short codes using SecureRandom with up to 5 collision retries against the database UNIQUE constraint, and restrict redirect path matching via regex and reserved-word checks.",
+    "rationale" : "An 8-character Base62 code generated via SecureRandom provides 62^8 (~2.18e14) keyspace, preventing enumeration while meeting the >= 7 character requirement. Constraining GET /{code:[0-9A-Za-z]{7,16}} and rejecting reserved words (api, actuator, error) prevents routing collisions with management and operational endpoints.",
+    "alternatives" : [ "Sequential auto-increment ID encoded in Base62 (rejected: makes link URLs predictable and enumerable by attackers).", "UUIDv4 strings (rejected: overly long for a URL shortener)." ],
+    "assumption" : false,
+    "confidence" : 0.98
+  }, {
+    "id" : "D-DES-3",
+    "statement" : "Authenticate per-link management endpoints via Authorization: Bearer or X-Management-Token using SHA-256 hashed 256-bit tokens and constant-time comparison, returning 404 if link is absent, 401 if token is missing, and 403 if token is invalid.",
+    "rationale" : "Issuing a 32-byte (256-bit) SecureRandom token encoded as Base64URL, storing only its SHA-256 hash, accepting either Authorization: Bearer <token> or X-Management-Token headers, and verifying via MessageDigest.isEqual satisfies NFR-1, AC-7, AC-9, and AC-10. Checking link existence first ensures non-existent/deleted codes return 404, missing tokens return 401, and invalid tokens for existing links return 403.",
+    "alternatives" : [ "Store plaintext management tokens (rejected: violates NFR-1 and exposes secrets on database compromise).", "Return HTTP 403 even when link does not exist (rejected: AC-9 requires deleted links to return HTTP 404 on subsequent management requests)." ],
+    "assumption" : false,
+    "confidence" : 0.96
+  }, {
+    "id" : "D-DES-4",
+    "statement" : "Validate target URLs purely via URI parsing, hostname/self-host policy, IP literal range analysis, and configurable DNS address inspection without performing any outbound HTTP requests.",
+    "rationale" : "Combining strict URI syntax checks (http/https only, <= 2048 chars, no userinfo, no ASCII control/CRLF chars, non-self host) with comprehensive IPv4/IPv6/mapped-IPv6 range blocking (loopback, unspecified, RFC1918, RFC4193, link-local/169.254.169.254 metadata, CGNAT, multicast, broadcast) and internal hostname denylisting prevents open-redirect abuse and SSRF without making outbound HTTP connections.",
+    "alternatives" : [ "Perform an outbound HEAD/GET request to verify target URL reachability (rejected: introduces direct SSRF vulnerability and violates AC-3 and NFR-2).", "Mandatory live DNS failure rejection in all environments (rejected: offline CI containers without external DNS would fail valid public domain creation tests; instead parse all IP literal representations and internal hostnames strictly, and block private/internal IPs returned by optional configurable DNS resolution)." ],
+    "assumption" : false,
+    "confidence" : 0.95
+  }, {
+    "id" : "D-DES-5",
+    "statement" : "Respond to GET /{code} with HTTP 302 Found, explicit no-store caching headers, and synchronous durable click-event persistence including sanitized Referer truncated to 512 chars.",
+    "rationale" : "Returning HTTP 302 Found with Cache-Control: no-store, no-cache, must-revalidate, max-age=0 and Pragma: no-cache forces every visit through the endpoint, and writing the click row synchronously within a short JDBC transaction guarantees every successful redirect is durably persisted.",
+    "alternatives" : [ "HTTP 301 Moved Permanently (rejected: cached indefinitely by browsers, bypassing server-side click tracking).", "Asynchronous in-memory queue for click writes (rejected: risks losing committed click events on crash, violating FR-5 and AC-5 durability)." ],
+    "assumption" : true,
+    "confidence" : 0.95
+  }, {
+    "id" : "D-DES-6",
+    "statement" : "Enforce a bounded-memory per-IP rate limiter (default 20 requests/minute, max 10,000 tracked IPs) on POST /api/v1/links, returning HTTP 429 with Retry-After seconds when exceeded.",
+    "rationale" : "A self-contained synchronized/lock-striped sliding-window rate limiter defaulting to 20 creations per 60-second window per IP and capped at 10,000 tracked IPs (evicting expired entries first, then oldest LRU entry) bounds heap memory strictly. Using request.getRemoteAddr() by default (with optional trustForwardedHeaders config for trusted proxies) prevents header-spoofing bypasses.",
+    "alternatives" : [ "Bucket4j or Resilience4j (rejected: disallowed by Maven dependency allowlist).", "Unbounded ConcurrentHashMap keyed by IP (rejected: vulnerable to OOM heap exhaustion under spoofed/distributed IP churn, violating NFR-3).", "Trust X-Forwarded-For unconditionally (rejected: allows trivial rate-limit bypass by spoofing headers from untrusted clients)." ],
+    "assumption" : true,
+    "confidence" : 0.93
+  }, {
+    "id" : "D-DES-7",
+    "statement" : "Default analytics limits to topLimit=10 and recentLimit=20 (configurable via query params in range 1..100), normalizing absent referrers as 'direct' in topReferrers and null in recentClicks.",
+    "rationale" : "Bounding topReferrers (default 10, max 100) and recentClicks (default 20, max 100) keeps responses predictable and fast. Grouping null referrers as 'direct' in topReferrers while returning null for missing referrers in recentClicks satisfies FR-5, FR-8, and AC-8 cleanly.",
+    "alternatives" : [ "Unbounded analytics lists (rejected: large click histories could produce oversized JSON payloads and high memory pressure)." ],
+    "assumption" : true,
+    "confidence" : 0.92
+  }, {
+    "id" : "D-DES-8",
+    "statement" : "Implement DELETE /api/v1/links/{code} as an immediate hard delete cascading to click_events, without automatic TTL expiration.",
+    "rationale" : "Executing a hard DELETE on short_links with ON DELETE CASCADE to click_events permanently purges both the link and its analytics atomically with no automatic TTL expiration.",
+    "alternatives" : [ "Soft-delete flag on short_links (rejected: retains sensitive link/click data unnecessarily and complicates unique code cleanup; AMB-5 proposes permanent hard delete)." ],
+    "assumption" : true,
+    "confidence" : 0.95
+  } ]
+}

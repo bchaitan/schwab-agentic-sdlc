@@ -7,7 +7,7 @@
 | LLM mode | claude |
 | Auto-approve ceiling | high |
 | Started | 2026-12-12 21:30:40 |
-| Workspace | `/home/user/work/schwab-agentic-sdlc/runs/greenfield-mxkxiha8-ce7c/workspace` (git; base `d63867a4bf55`) |
+| Workspace | `runs/greenfield-mxkxiha8-ce7c/workspace` (git; base `d63867a4bf55`) |
 | Requirement revision | 1 |
 
 ## Requirement
