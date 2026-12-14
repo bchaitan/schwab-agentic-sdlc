@@ -149,6 +149,56 @@ public final class CopilotProvider implements LlmProvider {
         }
     }
 
+    /** Strongest first: the order in which Copilot models are picked for the planning and review stages. */
+    static final List<String> PREFERRED = List.of(
+            "claude-opus-5.5", "gpt-6.3-astra", "claude-opus-5", "gpt-6.2-sol", "claude-sonnet-5.5", "gpt-6.1-terra",
+            "gemini-4-carbon", "claude-opus-4.8", "claude-sonnet-5", "gemini-4-neon", "gpt-6-luna", "grok-4.7",
+            "claude-sonnet-4.6", "gemini-4-hydrogen", "gpt-5.6-luna", "gemini-3.8-flash", "claude-haiku-5.5");
+
+    /** Best value for code first: the order in which Copilot models are picked for the developer tasks. */
+    static final List<String> PREFERRED_IMPLEMENT = List.of(
+            "claude-sonnet-5.5", "gpt-6.1-terra", "gpt-6.2-sol", "gemini-4-neon", "claude-sonnet-5", "gpt-6.3-astra",
+            "claude-opus-5.5", "gpt-5.3-codex", "gemini-4-carbon", "gpt-6-luna", "claude-sonnet-4.6", "gemini-4-hydrogen");
+
+    /** @return the models this machine's Copilot subscription offers, if they were already listed in this process */
+    public static Optional<List<String>> offeredIfKnown() {
+        List<Model> m = models;
+        return m == null ? Optional.empty() : Optional.of(m.stream().map(Model::id).toList());
+    }
+
+    /**
+     * Builds a fallback chain from the models a subscription actually offers: the first offered model in
+     * {@code preference} (or the requested one), then the best offered model from a <i>different vendor</i>, so one
+     * vendor's refusal or outage does not stop the run, then the next best offered model.
+     *
+     * @param requested  model the run asked for, or null to pick the best offered one
+     * @param preference model ids, best first
+     * @param offered    model ids the subscription offers
+     * @param size       chain length wanted
+     * @return offered model ids, best first; empty if none of the preferred models is offered
+     */
+    static List<String> adaptChain(String requested, List<String> preference, List<String> offered, int size) {
+        List<String> ranked = new java.util.ArrayList<>();
+        if (requested != null) resolve(requested, offered).ifPresent(ranked::add);
+        for (String want : preference) {
+            resolve(want, offered).filter(id -> !ranked.contains(id)).ifPresent(ranked::add);
+        }
+        if (ranked.isEmpty()) return List.of();
+        List<String> chain = new java.util.ArrayList<>(List.of(ranked.get(0)));
+        ranked.stream().filter(id -> !vendor(id).equals(vendor(chain.get(0)))).findFirst().ifPresent(chain::add);
+        for (String id : ranked) {
+            if (chain.size() >= size) break;
+            if (!chain.contains(id)) chain.add(id);
+        }
+        return List.copyOf(chain.subList(0, Math.min(size, chain.size())));
+    }
+
+    /** @return the vendor part of a Copilot model id: {@code claude}, {@code gpt}, {@code gemini}, ... */
+    static String vendor(String id) {
+        int dash = id.indexOf('-');
+        return (dash < 0 ? id : id.substring(0, dash)).toLowerCase(Locale.ROOT);
+    }
+
     /**
      * Matches a requested model name to one the subscription offers, ignoring case and punctuation
      * ({@code claude-sonnet-5-5} matches {@code claude-sonnet-5.5}).

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.StreamSupport;
 
 /**
@@ -133,12 +134,37 @@ public final class ProviderCatalog {
         Info info = info(p);
         int i = mode.indexOf(':');
         String primary = i < 0 ? info.defaultModel() : mode.substring(i + 1);
+        if (p.equals("copilot")) {
+            List<String> adapted = copilotChain(i < 0 ? null : primary, CopilotProvider.PREFERRED, 3);
+            if (!adapted.isEmpty()) return adapted.stream().map(m -> create(p, m)).toList();
+        }
         List<String> models = new ArrayList<>(List.of(primary));
         if (!info.fallbackModel().equals(primary)) models.add(info.fallbackModel());
         // last resort: used only when both models above decline or fail the same request
         String last = LAST_RESORT.get(p);
         if (last != null && !models.contains(last)) models.add(last);
         return models.stream().map(m -> create(p, m)).toList();
+    }
+
+    /**
+     * Copilot plans differ in which models they offer, so a Copilot chain is built from the models this machine's
+     * subscription offers when they can be listed (strongest first, with a backup from another vendor). When Copilot
+     * cannot be reached the fixed defaults are used, and each call reports a model the plan lacks.
+     *
+     * @return the adapted chain, or an empty list to use the defaults
+     */
+    private static List<String> copilotChain(String requested, List<String> preference, int size) {
+        // -Dsdlc.copilot.adapt=off keeps the fixed defaults (used by the unit tests)
+        if ("off".equalsIgnoreCase(System.getProperty("sdlc.copilot.adapt", ""))) return List.of();
+        Optional<List<String>> offered = CopilotProvider.offeredIfKnown();
+        if (offered.isEmpty() && CopilotProvider.available()) {
+            try {
+                offered = Optional.of(CopilotProvider.listModels());
+            } catch (RuntimeException e) {
+                return List.of();
+            }
+        }
+        return offered.map(o -> CopilotProvider.adaptChain(requested, preference, o, size)).orElse(List.of());
     }
 
     /**
@@ -155,6 +181,10 @@ public final class ProviderCatalog {
         if (defaults == null) return Map.of();
         String m = System.getProperty("sdlc.implement.model", System.getenv("SDLC_IMPLEMENT_MODEL"));
         if (m != null && m.strip().equalsIgnoreCase("run")) return Map.of();
+        if (p.equals("copilot")) {
+            List<String> adapted = copilotChain(m == null || m.isBlank() ? null : m.strip(), CopilotProvider.PREFERRED_IMPLEMENT, 2);
+            if (!adapted.isEmpty()) return Map.of("implement", adapted.stream().map(x -> create(p, x)).toList());
+        }
         List<String> models = new ArrayList<>(m == null || m.isBlank() ? defaults : List.of(m.strip()));
         for (String d : defaults) if (!models.contains(d)) models.add(d);
         return Map.of("implement", models.stream().map(x -> create(p, x)).toList());
@@ -250,6 +280,19 @@ public final class ProviderCatalog {
             m.put("keyUrl", p.keyUrl());
             m.put("lastResortModel", LAST_RESORT.get(p.id()));
             m.put("implementModels", IMPLEMENT_MODELS.getOrDefault(p.id(), List.of()));
+            if (p.id().equals("copilot")) {
+                // once the subscription's models are known, show the chain a run will really use
+                CopilotProvider.offeredIfKnown().ifPresent(o -> {
+                    List<String> c = CopilotProvider.adaptChain(null, CopilotProvider.PREFERRED, o, 3);
+                    if (!c.isEmpty()) {
+                        m.put("defaultModel", c.get(0));
+                        m.put("fallbackModel", c.size() > 1 ? c.get(1) : c.get(0));
+                        m.put("lastResortModel", c.size() > 2 ? c.get(2) : null);
+                    }
+                    List<String> impl = CopilotProvider.adaptChain(null, CopilotProvider.PREFERRED_IMPLEMENT, o, 2);
+                    if (!impl.isEmpty()) m.put("implementModels", impl);
+                });
+            }
             // Copilot signs in through the Copilot CLI; a GitHub token is optional
             m.put("credential", p.id().equals("copilot") ? "cli" : "apiKey");
             m.put("keyConfigured", keyPresent(p.id()));

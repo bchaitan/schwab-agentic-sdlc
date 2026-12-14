@@ -93,7 +93,7 @@ export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY / GEMINI_API_KEY; never put a
 | `claude[:model]` | Claude Opus 5.5 → Claude Sonnet 5.5 → Claude Opus 4.8 (Spring AI Anthropic) |
 | `openai[:model]` | GPT-6.3 Astra → GPT-6 Luna (Spring AI OpenAI) |
 | `gemini[:model]` | Gemini 4 Carbon → Gemini 4 Neon → Gemini 4 Hydrogen (Spring AI Google GenAI, up to 65k output tokens, thinking level set from each stage's effort) |
-| `copilot[:model]` | Through your GitHub Copilot subscription: Claude Opus 5.5 → GPT-6.3 Astra → Claude Sonnet 5.5 (Copilot SDK for Java driving the Copilot CLI, tools turned off) |
+| `copilot[:model]` | Through your GitHub Copilot subscription (Copilot SDK for Java driving the Copilot CLI, tools turned off). The chain is built from the models your plan offers: the strongest first, then the best model from another vendor, then the next best; e.g. Claude Opus 5.5 → GPT-6.3 Astra → Claude Opus 5, or on a plan without those, Claude Sonnet 5.5 → GPT-6.1 Terra → Claude Sonnet 5 |
 | `hybrid` | Claude Opus 5.5 → reference replay |
 | `auto` (default) | first provider with a key set (Copilot counts when its CLI is installed), else `fixture` |
 

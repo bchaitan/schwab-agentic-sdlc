@@ -11,6 +11,11 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Provider chains for Claude, Gemini and Copilot, and Copilot's model-name matching and reply cleanup. */
 class ProviderChainsTest {
 
+    static {
+        // the fixed defaults, whatever Copilot plan the machine running the tests has
+        System.setProperty("sdlc.copilot.adapt", "off");
+    }
+
     private static List<String> names(List<LlmProvider> chain) {
         return chain.stream().map(LlmProvider::name).toList();
     }

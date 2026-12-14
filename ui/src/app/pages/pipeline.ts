@@ -588,6 +588,7 @@ export class Pipeline implements OnInit, OnDestroy {
       const r = await this.api.providerModels(id);
       this.providerModels.update((m) => ({ ...m, [id]: r.models }));
       this.keyMsg.set(`${r.models.length} models available. Pick one in the Model box.`);
+      await this.refreshProviders();   // Copilot: the chain shown now uses the models this plan offers
     } catch (e: any) {
       this.keyMsg.set('✗ ' + (e?.error?.error ?? String(e?.message ?? e)));
     }
