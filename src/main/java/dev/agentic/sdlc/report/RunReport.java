@@ -321,6 +321,8 @@ public final class RunReport {
         }
         md.append("- Audit hash chain: ").append(store.verifyAuditChain() < 0 ? "verified intact" : "broken").append(".\n\n");
 
+        governance(md, store, runId, run, sec, approvals);
+
         // Assumptions
         md.append("### Assumptions\n\n");
         // keyed by id so the same assumption from the requirements, a decision and the release review appears once
@@ -366,6 +368,86 @@ public final class RunReport {
         lim.forEach(l -> md.append("- ").append(l).append('\n'));
         md.append('\n');
         return md.toString();
+    }
+
+    /**
+     * Appends the "Governance, observability and reliability" part of the summary: for each platform requirement
+     * (policy guardrails, change control, audit and traceability, reliability metrics, re-planning, controlled
+     * autonomy), how the orchestrator meets it and what happened in this run.
+     *
+     * @param md        output
+     * @param store     run store
+     * @param runId     run id
+     * @param run       the run
+     * @param sec       the security review, if it ran
+     * @param approvals the run's approvals
+     */
+    private static void governance(StringBuilder md, RunStore store, String runId, RunStore.RunRow run,
+                                   Optional<SecurityReport> sec, List<RunStore.ApprovalRow> approvals) {
+        List<RunStore.EventRow> events = store.events(runId);
+        Map<String, Long> n = new HashMap<>();
+        events.forEach(e -> n.merge(e.type(), 1L, Long::sum));
+        java.util.function.Function<String, Long> c = t -> n.getOrDefault(t, 0L);
+        Metrics.RunMetrics m = Metrics.compute(store, runId);
+        long auto = m.autoApproved();
+        long humanDecided = approvals.stream().filter(a -> a.approver() != null && !a.approver().startsWith("auto")).count();
+        long fallbacks = store.llmCalls(runId).stream().filter(x -> !"OK".equals(x.outcome())).count();
+
+        md.append("### Governance, observability and reliability\n\n")
+          .append("| Requirement | How the orchestrator meets it | In this run |\n|---|---|---|\n");
+        md.append("| Security guardrails | Deterministic policy engine on every change set: ")
+          .append(sec.map(s -> String.join(", ", s.checksRun())).orElse("secrets, injection, weak crypto, TLS, CORS and more"))
+          .append(". HIGH findings fail the stage gate, so the change cannot move on. | ")
+          .append(sec.map(s -> s.findings().isEmpty() ? "no findings" : s.findings().size() + " finding(s): " + String.join(", ",
+                  s.findings().stream().map(f -> f.rule() + " (" + f.severity() + ")").toList())).orElse("scan did not run"))
+          .append(" |\n");
+        md.append("| Compliance | Dependency allowlist, protected paths (`")
+          .append(String.join("`, `", dev.agentic.sdlc.policy.PolicyEngine.PROTECTED_PREFIXES))
+          .append("`), per-agent write scopes, and a block on edits to files the model was not shown or outside the source tree. | ")
+          .append(c.apply("UNSEEN_EDIT_BLOCKED")).append(" unseen-file edit(s) and ").append(c.apply("INVALID_PATH_BLOCKED"))
+          .append(" invalid path(s) blocked |\n");
+        md.append("| Change control | Every stage has a gate; risky stages need human approval by risk level; release always needs sign-off. ")
+          .append("Each checkpoint is a git commit, so any stage can be rolled back. Changed-line cap per run. | ")
+          .append(approvals.size()).append(" approval(s) requested, ").append(humanDecided).append(" decided by a human, ")
+          .append(auto).append(" auto-approved (ceiling: ").append(run.autoApprove()).append("); ")
+          .append(c.apply("GATE_FAILED")).append(" gate failure(s) |\n");
+        md.append("| Audit-grade observability and traceability | Append-only, hash-chained audit log of every event; every decision is linked to the artifact ")
+          .append("that made it (decision lineage); every model call is logged with provider, model, tokens, latency and outcome. | ")
+          .append(events.size()).append(" audit events, chain ").append(store.verifyAuditChain() < 0 ? "verified intact" : "BROKEN")
+          .append("; ").append(store.decisions(runId).size()).append(" decisions; ").append(m.llmCalls()).append(" model calls (")
+          .append(fallbacks).append(" failed over to a fallback) |\n");
+        md.append("| Reliability metrics | Computed from the store for every run (full table in `REPORT.md` and `metrics.json`). | ")
+          .append("stage success rate ").append(pct(m.stageSuccessRate())).append(", first-pass yield ").append(pct(m.firstPassYield()))
+          .append(", ").append(m.retries()).append(" retries, ").append(m.rollbacks()).append(" rollbacks, MTTR ").append(dur(m.mttrMs()))
+          .append(", end-to-end ").append(dur(m.endToEndMs())).append(" (machine ").append(dur(m.machineMs()))
+          .append(", waiting for humans ").append(dur(m.humanWaitMs())).append(") |\n");
+        md.append("| Dynamic re-planning | When an upstream artifact changes (amended requirement, rejected approval, QA feedback), every downstream stage ")
+          .append("is marked stale and re-run, and its approvals are voided. QA failures go back to only the tasks that caused them. | ")
+          .append(c.apply("REPLANNED")).append(" re-plan(s), ").append(c.apply("FEEDBACK_LOOP")).append(" feedback loop(s), ")
+          .append(c.apply("REQUIREMENT_AMENDED")).append(" requirement amendment(s), requirement revision ").append(run.requirementRev()).append(" |\n");
+        md.append("| Controlled agent autonomy | Agents only propose; the orchestrator applies changes inside each agent's write scope. Budgets cap model calls, ")
+          .append("run time and changed lines; a safe stop halts at the next checkpoint. | ")
+          .append(c.apply("BUDGET_EXCEEDED")).append(" budget stop(s), ").append(c.apply("SAFE_STOP_REQUESTED")).append(" safe stop(s), ")
+          .append(c.apply("CLARIFICATION_REQUESTED")).append(" clarification request(s) to a human |\n\n");
+    }
+
+    /**
+     * @param ratio 0.0 to 1.0
+     * @return the ratio as a whole percentage
+     */
+    private static String pct(double ratio) {
+        return Math.round(ratio * 100) + "%";
+    }
+
+    /**
+     * @param ms milliseconds
+     * @return a short duration such as {@code 4m 12s}
+     */
+    private static String dur(long ms) {
+        long s = ms / 1000;
+        if (s < 60) return s + "s";
+        if (s < 3600) return (s / 60) + "m " + (s % 60) + "s";
+        return (s / 3600) + "h " + (s % 3600 / 60) + "m";
     }
 
     /** A leading id such as {@code A-3:} or {@code D-REQ-2:} in a release-review assumption. */
