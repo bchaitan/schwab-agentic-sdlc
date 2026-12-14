@@ -575,7 +575,10 @@ public final class ApiServer {
                     zipEntry(zip, root + "artifacts/json/" + e.getKey() + ".json", Json.pretty(tree));
                 });
             }
+            Set<String> written = new HashSet<>();
             for (RunStore.ArtifactRow a : store.artifactHistory(runId)) {
+                // A stage that re-runs and produces the same artifact again appears twice in the history; ZIP names must be unique.
+                if (!written.add(a.stage() + "-" + a.hash())) continue;
                 store.artifactJson(runId, a.hash()).ifPresent(j -> {
                     JsonNode tree = Json.readTree(j);
                     String name = a.stage() + "-" + a.hash().substring(0, 12);
