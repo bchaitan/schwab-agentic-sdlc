@@ -98,6 +98,11 @@ final class Prompts {
             actuator), the H2 driver at runtime scope when H2 is used, spring-boot-starter-test at test scope, and the
             spring-boot-maven-plugin. Return the other scaffolding files of the task as well. A scaffolding task never
             returns an empty file list: without pom.xml no task can be compiled or tested.
+            Validation in one place: when the design or requirements give an error code or reason for a rule (for
+            example a URL longer than 2048 characters returns reason LENGTH), enforce that rule only where that reason
+            is produced. Do not add an earlier check for the same rule (such as @Size or @Pattern on the request DTO)
+            that rejects the input first with a generic error; keep DTO annotations for rules that have no specific
+            reason (for example @NotBlank). Write a test that asserts the documented reason for each such rule.
             SQL for H2 2.x: do not use reserved words such as DAY, MONTH, YEAR, VALUE, KEY, USER, ORDER, GROUP, ROW or
             NUMBER as table or column names (use e.g. click_day); keep schema.sql, the JPA mappings and native queries
             consistent with each other.
@@ -154,5 +159,7 @@ final class Prompts {
             - "Test": how to run all tests, one test class (-Dtest=ClassName), and where the reports are written.
             - "Run": how to start the application, its URL and port, and one example request with the expected response.
             Keep any existing sections that are still correct.
+            Document error responses (status codes, reason codes, limits) as the code you are shown produces them; when
+            the code and the design disagree, describe the code and note the difference in the summary.
             """;
 }
