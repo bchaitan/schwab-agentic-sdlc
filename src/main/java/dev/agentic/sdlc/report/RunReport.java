@@ -308,6 +308,7 @@ public final class RunReport {
             long ok = lastCheck.values().stream().filter(b -> b).count();
             md.append("- Per-task checks during development: ").append(ok).append(" of ").append(lastCheck.size()).append(" tasks passed their own tests.\n");
         }
+        md.append(taskTestTable(store, runId, plan.map(p -> p.tasks().stream().map(Task::id).toList()).orElse(List.of())));
         rel.ifPresent(r -> {
             long ok = r.checklist().stream().filter(ChecklistItem::ok).count();
             md.append("- Release checklist: ").append(ok).append(" of ").append(r.checklist().size()).append(" items met.\n");
@@ -465,6 +466,58 @@ public final class RunReport {
         items.stream().limit(max).forEach(i -> md.append("- ").append(i).append('\n'));
         if (items.size() > max) md.append("- ").append(items.size() - max).append(" more ").append(where).append(".\n");
         md.append('\n');
+    }
+
+    /**
+     * A table of the tests run after each developer task: the task's test classes, the result right after the task
+     * was written, after its fix rounds, and in the final recheck.
+     *
+     * @param store   run store
+     * @param runId   run id
+     * @param taskIds the plan's task ids, so a task with no test record still gets a row
+     * @return the Markdown table, or "" if there are no tasks
+     */
+    static String taskTestTable(RunStore store, String runId, List<String> taskIds) {
+        Map<String, List<com.fasterxml.jackson.databind.JsonNode>> byTask = new TreeMap<>(Comparator.comparingInt(String::length).thenComparing(t -> t));
+        for (RunStore.EventRow e : store.events(runId)) {
+            if (!e.type().equals("TASK_CHECK")) continue;
+            var n = Json.readTree(e.payload());
+            if (!n.hasNonNull("task") || n.get("task").asText().contains(",")) continue;
+            byTask.computeIfAbsent(n.get("task").asText(), k -> new ArrayList<>()).add(n);
+        }
+        taskIds.forEach(t -> byTask.putIfAbsent(t, List.of()));
+        if (byTask.isEmpty()) return "";
+        StringBuilder b = new StringBuilder("\n**Tests run after each developer task**\n\n"
+                + "| Task | Test classes | Right after the task | After fixes | Final recheck |\n|---|---|---|---|---|\n");
+        byTask.forEach((task, evs) -> {
+            if (evs.isEmpty()) {
+                b.append("| ").append(task).append(" | - | not run (no test record) | - | - |\n");
+                return;
+            }
+            var first = evs.get(0);
+            var fixes = evs.stream().filter(n -> n.path("round").isInt() && n.path("round").asInt() > 0 && !n.path("skipped").asBoolean()).reduce((x, y) -> y);
+            var recheck = evs.stream().filter(n -> "recheck".equals(n.path("round").asText())).reduce((x, y) -> y);
+            List<String> tests = new ArrayList<>();
+            evs.forEach(n -> n.path("tests").forEach(t -> { if (!tests.contains(t.asText())) tests.add(t.asText()); }));
+            b.append("| ").append(task).append(" | ").append(tests.isEmpty() ? "none written" : String.join(", ", tests)).append(" | ")
+             .append(testResult(first)).append(" | ").append(fixes.map(RunReport::testResult).orElse("-")).append(" | ")
+             .append(recheck.map(RunReport::testResult).orElse("-")).append(" |\n");
+        });
+        return b.toString();
+    }
+
+    /**
+     * @param n a TASK_CHECK event payload
+     * @return a short result such as "passed 5/5", "failed 1/6", "compiles, no tests" or "not run"
+     */
+    private static String testResult(com.fasterxml.jackson.databind.JsonNode n) {
+        if (n.path("notChecked").asBoolean()) return "not run";
+        if (n.path("skipped").asBoolean()) return "no fix produced";
+        int total = n.path("total").asInt();
+        boolean ok = n.path("ok").asBoolean();
+        if (total == 0) return ok ? "compiles, no tests" : "does not compile";
+        int passed = n.has("passed") ? n.path("passed").asInt() : total - n.path("failed").asInt();
+        return ok ? "passed " + passed + "/" + total : "**failed " + n.path("failed").asInt() + "/" + total + "**";
     }
 
     /**

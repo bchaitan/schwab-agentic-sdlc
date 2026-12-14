@@ -122,6 +122,11 @@ public final class ImplementationAgent implements Agent {
             if (check) {
                 Set<String> failing = checkAndFix(ctx, task, ordered, fixSystem, r.value(), all, decisions, summaries, providers);
                 if (failing != null) stillFailing.put(task.id(), failing);
+            } else {
+                // every task gets a test line, even when nothing runs, so it is always explicit
+                ctx.event("TASK_CHECK", Map.of("task", task.id(), "round", 0, "ok", false, "skipped", true, "notChecked", true,
+                        "tests", testClasses(r.value()), "summary", "tests not run after this task: per-task test runs are off"
+                                + " (replay runs, or SDLC_TASK_CHECKS=off); the QA stage runs the full suite"));
             }
         }
         // a task's tests can fail only because a later task had not been written yet (or had a bug a later fix
@@ -185,6 +190,7 @@ public final class ImplementationAgent implements Agent {
             ev.put("ok", res.ok());
             ev.put("tests", List.copyOf(testClasses));
             ev.put("total", res.total());
+            ev.put("passed", res.total() - res.failed() - res.errors() - res.skipped());
             ev.put("failed", res.failed() + res.errors());
             ev.put("durationMs", res.durationMs());
             ev.put("summary", res.ok() ? what : String.join("; ", res.failures().stream().limit(5).toList()));
@@ -255,6 +261,7 @@ public final class ImplementationAgent implements Agent {
             ev.put("ok", res.ok());
             ev.put("tests", List.copyOf(e.getValue()));
             ev.put("total", res.total());
+            ev.put("passed", res.total() - res.failed() - res.errors() - res.skipped());
             ev.put("failed", res.failed() + res.errors());
             ev.put("durationMs", res.durationMs());
             ev.put("summary", res.ok() ? "passes now that all tasks are written: " + (res.total() - res.skipped()) + " of " + res.total() + " task tests passed"

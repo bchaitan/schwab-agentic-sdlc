@@ -125,20 +125,30 @@ export function narrate(e: RunEvent): Narration {
       return { ...base, tone: 'warn', title: `Blocked a blind rewrite in task ${p.task}`,
         text: `The model tried to change existing file(s) it had not been shown. Rewriting a file from memory drops methods other code relies on, so these edits were discarded. If the change was needed, the next check names the file and it is shown to the model.`,
         detail: list(p.files) };
-    case 'TASK_CHECK':
+    case 'TASK_CHECK': {
+      const tests = list(p.tests);
+      const names = tests.length ? tests.join(', ') : 'none written by this task';
+      const counts = (n: unknown) => `${n ?? 0} of ${p.total ?? 0}`;
+      const compileError = !p.ok && !p.total && String(p.summary ?? '').startsWith('compile error');
+      const result = p.ok
+        ? (tests.length ? `${counts(p.passed ?? p.total)} passed` : 'no tests; the code compiles')
+        : (compileError ? 'the code does not compile' : `${counts(p.failed)} failed`);
+      const detail = [`Test classes: ${names}`, ...(p.summary ? [String(p.summary)] : [])];
       if (p.round === 'recheck') return { ...base, tone: p.ok ? 'ok' : 'warn',
-        title: p.ok ? `Task ${p.task} re-checked: now passes` : `Task ${p.task} re-checked: still failing`,
-        text: p.ok ? `With every task written, task ${p.task}'s tests pass: its earlier failure came from code a later task wrote or fixed.`
+        title: `Task ${p.task} tests (final recheck): ${p.notChecked ? 'not run' : result}`,
+        text: p.notChecked ? String(p.summary ?? '')
+          : p.ok ? `With every task written, task ${p.task}'s tests pass: its earlier failure came from code a later task wrote or fixed.`
           : `With every task written, task ${p.task}'s tests still fail. The QA Engineer will report it and only the tasks involved are redone.`,
-        detail: [String(p.summary ?? '')] };
-      if (p.notChecked) return { ...base, tone: 'warn', title: `Task ${p.task}: tests not run yet`, text: String(p.summary ?? ''), detail: [] };
-      if (p.skipped) return { ...base, tone: 'warn', title: `Task ${p.task}: no further fix`, text: String(p.summary ?? ''), detail: [] };
+        detail };
+      if (p.notChecked) return { ...base, tone: 'warn', title: `Task ${p.task} tests: not run`, text: String(p.summary ?? ''), detail };
+      if (p.skipped) return { ...base, tone: 'warn', title: `Task ${p.task} tests: no further fix`, text: String(p.summary ?? ''), detail };
       return { ...base, tone: p.ok ? 'ok' : 'warn',
-        title: p.ok ? `Task ${p.task} checked: build and tests pass` : `Task ${p.task} check failed${p.round ? ` (after fix ${p.round})` : ''}`,
+        title: `Task ${p.task} tests${p.round ? ` (after fix ${p.round})` : ''}: ${result}`,
         text: p.ok
-          ? `Before moving on, the Software Engineer compiled the code and ran the tests it wrote for task ${p.task}: ${p.summary}.`
-          : `The Software Engineer compiled the code and ran task ${p.task}'s own tests, and they failed. ${p.round < 2 ? 'It fixes the task now, with the errors in hand, before starting the next one.' : 'It moves on; the QA Engineer\'s full test run will catch anything left.'}`,
-        detail: p.ok ? list(p.tests).slice(0, 8) : [String(p.summary ?? '')] };
+          ? `After writing task ${p.task}, the Software Engineer compiled the project and ran the task's tests (${names}): ${result}.`
+          : `After writing task ${p.task}, the Software Engineer compiled the project and ran the task's tests (${names}): ${result}. ${p.round < 2 ? 'It fixes the task now, with the errors in hand, before starting the next one.' : 'It moves on; the QA Engineer\'s full test run will catch anything left.'}`,
+        detail };
+    }
     case 'TASK_FIXED':
       return { ...base, tone: 'info', title: `Task ${p.task} fixed (round ${p.round})`,
         text: `The Software Engineer rewrote task ${p.task} using the compiler and test errors${p.provider ? ` (served by ${p.provider})` : ''}. The check runs again.`,
