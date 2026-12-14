@@ -531,6 +531,7 @@ public final class ApiServer {
         try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(buf)) {
             zipEntry(zip, root + "README.md", zipReadme(runId, run, ws));
             zipEntry(zip, root + "REPORT.md", Files.readString(reportFile));
+            zipEntry(zip, root + "ENGINEERING_SUMMARY.md", Files.readString(reportFile.resolveSibling("ENGINEERING_SUMMARY.md")));
             if (reviewStage != null) {
                 RunStore.StageRow row = store.stage(runId, reviewStage);
                 List<RunStore.ApprovalRow> pending = store.approvals(runId).stream()
@@ -613,7 +614,8 @@ public final class ApiServer {
 
                 | Path | Contents |
                 |---|---|
-                | `REPORT.md` | Engineering report: stages, decisions, approvals, metrics, model calls |
+                | `ENGINEERING_SUMMARY.md` | Final engineering summary: plan and rationale, artifacts, risks and trade-offs, validation, assumptions, limitations |
+                | `REPORT.md` | Full engineering report: the summary above, then stages, decisions, approvals, metrics, model calls |
                 | `UNDER-REVIEW-<stage>.md` | (review downloads only) why approval is needed, and the artifact under review |
                 | `code/` | The generated source code (workspace at its latest commit) |
                 | `artifacts/<stage>.md` | Latest output of each agent, as a readable document |

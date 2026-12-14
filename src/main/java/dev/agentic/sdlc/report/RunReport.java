@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.regex.Matcher;
 
 /**
  * The reviewable outcome: one Markdown report per run that a human can sign off
@@ -24,7 +25,7 @@ public final class RunReport {
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     /**
-     * Writes {@code REPORT.md} (summary, graph, stages, metrics, decisions, approvals, model calls, audit status)
+     * Writes {@code REPORT.md} (final engineering summary, also saved as {@code ENGINEERING_SUMMARY.md}; summary, graph, stages, metrics, decisions, approvals, model calls, audit status)
      * and the latest artifact of each stage to {@code artifacts/<stage>.md} (readable) and {@code artifacts/<stage>.json}.
      *
      * @param store  run store
@@ -48,6 +49,11 @@ public final class RunReport {
         md.append("| Started | ").append(TS.format(Instant.ofEpochMilli(run.createdAt()))).append(" |\n");
         md.append("| Workspace | `").append(run.workspace()).append("` (git; base `").append(Hashing.short12(run.baseCommit())).append("`) |\n");
         md.append("| Requirement revision | ").append(run.requirementRev()).append(" |\n\n");
+
+        String summary = engineeringSummary(store, graph, runId);
+        md.append(summary.replaceFirst("^# ", "## ")).append('\n');
+        Files.createDirectories(runDir);
+        Files.writeString(runDir.resolve("ENGINEERING_SUMMARY.md"), summary);
 
         md.append("## Requirement\n\n> ").append(run.requirement().replace("\n", "\n> ")).append("\n\n");
         if (!run.clarifications().isEmpty()) {
@@ -203,6 +209,204 @@ public final class RunReport {
             });
         }
         return report;
+    }
+
+    /**
+     * The final engineering summary of a run, built only from what the run recorded (no model call): outcome,
+     * plan and rationale, artifacts, risks and trade-offs, validation, assumptions, and limitations.
+     *
+     * @param store run store
+     * @param graph pipeline graph
+     * @param runId run id
+     * @return the summary as a Markdown document starting with {@code # Final engineering summary}
+     */
+    public static String engineeringSummary(RunStore store, PipelineGraph graph, String runId) {
+        RunStore.RunRow run = store.requireRun(runId);
+        Map<String, RunStore.StageRow> st = store.stages(runId);
+        Optional<RequirementSpec> spec = art(store, runId, st, PipelineGraph.REQUIREMENTS, RequirementSpec.class);
+        Optional<ImpactReport> impact = art(store, runId, st, PipelineGraph.IMPACT, ImpactReport.class);
+        Optional<DesignDoc> design = art(store, runId, st, PipelineGraph.DESIGN, DesignDoc.class);
+        Optional<Plan> plan = art(store, runId, st, PipelineGraph.PLAN, Plan.class);
+        Optional<TestReport> test = art(store, runId, st, PipelineGraph.TEST, TestReport.class);
+        Optional<SecurityReport> sec = art(store, runId, st, PipelineGraph.SECURITY, SecurityReport.class);
+        Optional<ReleaseReport> rel = art(store, runId, st, PipelineGraph.RELEASE, ReleaseReport.class);
+        List<Decision> decisions = new ArrayList<>();
+        Map<String, String> decisionStage = new HashMap<>();
+        for (RunStore.DecisionRow d : store.decisions(runId)) {
+            RunStore.StageRow row = st.get(d.stage());
+            if (row == null || !Objects.equals(d.artifactHash(), row.artifactHash())) continue;
+            Decision dec = Json.read(d.body(), Decision.class);
+            decisions.add(dec);
+            decisionStage.put(dec.id(), d.stage());
+        }
+
+        StringBuilder md = new StringBuilder("# Final engineering summary\n\n");
+
+        // Outcome
+        md.append("**Outcome:** run ").append(run.status());
+        rel.ifPresent(r -> md.append("; release recommendation ").append(r.recommendation()).append(" (overall risk ").append(r.overallRisk()).append(')'));
+        test.ifPresent(t -> md.append("; tests ").append(t.passed()).append('/').append(t.total()).append(" passed"));
+        md.append(".\n\n");
+
+        // Plan and rationale
+        md.append("### Plan and rationale\n\n");
+        spec.ifPresent(s -> md.append("**Goal:** ").append(s.title()).append(". ").append(s.problemStatement()).append("\n\n"));
+        design.ifPresent(d -> md.append("**Approach:** ").append(d.summary()).append("\n\n"));
+        plan.ifPresent(p -> {
+            md.append("**Plan:** ").append(p.tasks().size()).append(" tasks, built in dependency order:\n\n");
+            p.tasks().forEach(t -> md.append("- ").append(t.id()).append(" ").append(t.title())
+                    .append(t.dependsOn() == null || t.dependsOn().isEmpty() ? "" : " (after " + String.join(", ", t.dependsOn()) + ")").append('\n'));
+            md.append('\n');
+        });
+        Set<String> upstream = Set.of(PipelineGraph.REQUIREMENTS, PipelineGraph.IMPACT, PipelineGraph.DESIGN, PipelineGraph.PLAN);
+        List<Decision> key = decisions.stream().filter(d -> upstream.contains(decisionStage.get(d.id()))).toList();
+        if (!key.isEmpty()) {
+            md.append("**Key decisions**\n\n| Stage | Decision | Rationale |\n|---|---|---|\n");
+            key.forEach(d -> md.append("| ").append(decisionStage.get(d.id())).append(" | **").append(d.id()).append("** ")
+                    .append(cell(d.statement())).append(" | ").append(cell(d.rationale())).append(" |\n"));
+            md.append('\n');
+        }
+        long later = decisions.size() - key.size();
+        if (later > 0) md.append(later).append(" more decisions were made during implementation, testing and documentation; see the decision lineage in `REPORT.md`.\n\n");
+
+        // Artifacts
+        md.append("### Artifacts\n\n| Stage | Status | Produced by | Document |\n|---|---|---|---|\n");
+        Map<String, String> provenance = new HashMap<>();
+        for (RunStore.AttemptRow a : store.attempts(runId)) if (a.outcome().equals("OK")) provenance.put(a.stage(), a.detail());
+        for (String s : graph.topologicalOrder()) {
+            RunStore.StageRow r = st.get(s);
+            md.append("| ").append(s).append(" | ").append(r.status()).append(" | ").append(provenance.getOrDefault(s, "-")).append(" | ")
+                    .append(r.artifactHash() == null ? "-" : "`artifacts/" + s + ".md`").append(" |\n");
+        }
+        md.append("\nThe generated code is in the run workspace (`code/` in the ZIP download); every earlier artifact version is under `artifacts/history/`.\n\n");
+
+        // Risks and trade-offs
+        md.append("### Risks and trade-offs\n\n");
+        LinkedHashSet<String> risks = new LinkedHashSet<>();
+        rel.ifPresent(r -> risks.addAll(r.risks()));
+        design.map(DesignDoc::risks).ifPresent(risks::addAll);
+        impact.map(ImpactReport::risks).ifPresent(risks::addAll);
+        if (risks.isEmpty()) md.append("No risks were recorded.\n\n");
+        else { md.append("**Risks**\n\n"); bullets(md, new ArrayList<>(risks), 15, "risks are in `artifacts/`"); }
+        List<Decision> tradeOffs = key.stream().filter(d -> d.alternatives() != null && !d.alternatives().isEmpty()).toList();
+        if (!tradeOffs.isEmpty()) {
+            md.append("**Trade-offs**\n\n| Decision | Chosen | Main alternative rejected |\n|---|---|---|\n");
+            tradeOffs.forEach(d -> md.append("| ").append(d.id()).append(" | ").append(cell(d.statement())).append(" | ")
+                    .append(cell(d.alternatives().get(0))).append(" |\n"));
+            md.append('\n');
+        }
+
+        // Validation
+        md.append("### Validation\n\n");
+        test.ifPresentOrElse(t -> md.append("- Tests (Maven): ").append(t.passed()).append(" passed, ").append(t.failed()).append(" failed, ")
+                        .append(t.errors()).append(" errors, ").append(t.skipped()).append(" skipped, of ").append(t.total()).append(".\n"),
+                () -> md.append("- Tests: not run.\n"));
+        sec.ifPresent(s -> md.append("- Policy and security scan (").append(String.join(", ", s.checksRun())).append("): ")
+                .append(s.findings().isEmpty() ? "no findings" : s.findings().size() + " finding(s)").append(".\n"));
+        Map<String, Boolean> lastCheck = taskChecks(store, runId);
+        if (!lastCheck.isEmpty()) {
+            long ok = lastCheck.values().stream().filter(b -> b).count();
+            md.append("- Per-task checks during development: ").append(ok).append(" of ").append(lastCheck.size()).append(" tasks passed their own tests.\n");
+        }
+        rel.ifPresent(r -> {
+            long ok = r.checklist().stream().filter(ChecklistItem::ok).count();
+            md.append("- Release checklist: ").append(ok).append(" of ").append(r.checklist().size()).append(" items met.\n");
+        });
+        List<RunStore.ApprovalRow> approvals = store.approvals(runId);
+        if (!approvals.isEmpty()) {
+            md.append("- Human approvals: ");
+            Map<String, Long> byStatus = new TreeMap<>();
+            approvals.forEach(a -> byStatus.merge(a.status(), 1L, Long::sum));
+            md.append(String.join(", ", byStatus.entrySet().stream().map(e -> e.getValue() + " " + e.getKey().toLowerCase()).toList())).append(".\n");
+        }
+        md.append("- Audit hash chain: ").append(store.verifyAuditChain() < 0 ? "verified intact" : "broken").append(".\n\n");
+
+        // Assumptions
+        md.append("### Assumptions\n\n");
+        // keyed by id so the same assumption from the requirements, a decision and the release review appears once
+        Map<String, String> assumptions = new LinkedHashMap<>();
+        spec.map(RequirementSpec::ambiguities).ifPresent(list -> list.stream()
+                .filter(a -> !run.clarifications().containsKey(a.id()) && a.proposedAssumption() != null && !a.proposedAssumption().isBlank())
+                .forEach(a -> assumptions.put(a.id(), "**" + a.id() + "** " + a.proposedAssumption() + " (open question: " + a.question() + ")")));
+        decisions.stream().filter(Decision::assumption).forEach(d -> assumptions.putIfAbsent(d.id(), "**" + d.id() + "** " + d.statement()));
+        rel.ifPresent(r -> r.openAssumptions().forEach(a -> {
+            Matcher m = ID_PREFIX.matcher(a);
+            if (m.find()) assumptions.putIfAbsent(m.group(1), "**" + m.group(1) + "** " + a.substring(m.end()));
+            else assumptions.putIfAbsent(a, a);
+        }));
+        if (!run.clarifications().isEmpty()) md.append("Answered by a human: ").append(String.join(", ", run.clarifications().keySet())).append(".\n\n");
+        if (assumptions.isEmpty()) md.append("No assumptions were recorded.\n\n");
+        else {
+            md.append("Made by the agents and not confirmed by a human:\n\n");
+            bullets(md, new ArrayList<>(assumptions.values()), 20, "assumptions are in the decision lineage in `REPORT.md`");
+        }
+
+        // Limitations
+        md.append("### Limitations\n\n");
+        List<String> lim = new ArrayList<>();
+        for (String s : graph.topologicalOrder()) {
+            String status = st.get(s).status().name();
+            if (status.equals("FAILED") || status.equals("HALTED")) lim.add("Stage `" + s + "` ended " + status + ".");
+            else if (status.equals("SKIPPED") && !s.equals(PipelineGraph.IMPACT)) lim.add("Stage `" + s + "` was skipped.");
+            else if (!status.equals("SUCCEEDED") && !status.equals("SKIPPED"))
+                lim.add("Stage `" + s + "` did not finish (" + status + ").");
+        }
+        test.ifPresent(t -> {
+            if (!t.executed()) lim.add("The test suite could not run.");
+            t.failures().forEach(f -> lim.add("Failing test: " + f));
+        });
+        lastCheck.forEach((task, ok) -> { if (!ok) lim.add("Task " + task + " still failed its own tests at the end of development."); });
+        sec.ifPresent(s -> s.findings().forEach(f -> lim.add("Security finding " + f.rule() + " (" + f.severity() + ") at `" + f.path() + ":" + f.line() + "`: " + f.message())));
+        rel.ifPresent(r -> r.checklist().stream().filter(c -> !c.ok()).forEach(c -> lim.add("Release check not met: " + c.item() + " (" + c.evidence() + ")")));
+        spec.map(RequirementSpec::outOfScope).filter(o -> !o.isEmpty())
+                .ifPresent(o -> lim.add("Out of scope for this change: " + String.join("; ", o) + "."));
+        if (!assumptions.isEmpty()) lim.add(assumptions.size() + " assumption(s) were made without a human answer (see Assumptions); the result holds only if they are right.");
+        if (run.mode().startsWith("fixture")) lim.add("Model output was replayed from recorded fixtures, not generated live.");
+        lim.add("The code was written by language models and checked by automated tests and policy rules only; it still needs human code review before production.");
+        lim.forEach(l -> md.append("- ").append(l).append('\n'));
+        md.append('\n');
+        return md.toString();
+    }
+
+    /** A leading id such as {@code A-3:} or {@code D-REQ-2:} in a release-review assumption. */
+    private static final java.util.regex.Pattern ID_PREFIX = java.util.regex.Pattern.compile("^\\s*([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\\d+)\\s*:\\s*");
+
+    /**
+     * Appends up to {@code max} bullets, then a line saying how many more there are and where.
+     *
+     * @param md    output
+     * @param items bullet texts
+     * @param max   most bullets shown
+     * @param where where the rest are, e.g. "risks are in artifacts/"
+     */
+    private static void bullets(StringBuilder md, List<String> items, int max, String where) {
+        items.stream().limit(max).forEach(i -> md.append("- ").append(i).append('\n'));
+        if (items.size() > max) md.append("- ").append(items.size() - max).append(" more ").append(where).append(".\n");
+        md.append('\n');
+    }
+
+    /**
+     * @param store run store
+     * @param runId run id
+     * @return each task's latest per-task check result ({@code TASK_CHECK} events that ran), in task order
+     */
+    private static Map<String, Boolean> taskChecks(RunStore store, String runId) {
+        Map<String, Boolean> last = new TreeMap<>(Comparator.comparingInt((String t) -> t.length()).thenComparing(t -> t));
+        for (RunStore.EventRow e : store.events(runId)) {
+            if (!e.type().equals("TASK_CHECK")) continue;
+            var n = Json.readTree(e.payload());
+            if (n.path("skipped").asBoolean(false) || !n.hasNonNull("task")) continue;
+            last.put(n.get("task").asText(), n.path("ok").asBoolean(false));
+        }
+        return last;
+    }
+
+    /**
+     * @param text table cell text
+     * @return the text with pipes escaped and line breaks flattened
+     */
+    private static String cell(String text) {
+        return text == null ? "" : text.replace("|", "\\|").replace('\n', ' ');
     }
 
     /**

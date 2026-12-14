@@ -332,7 +332,8 @@ hand artifacts to each other. It is built for presenting to stakeholders.</p>
 </div>
 <h3>Downloading everything a run produced</h3>
 <p>For runs on your machine, <b>Results → ⬇ Download ZIP</b> (also on the Live pipeline bar once a run is COMPLETED) downloads
-<code>&lt;run-id&gt;.zip</code> with: <code>code/</code> (the generated source), <code>REPORT.md</code>, each agent's output as a readable
+<code>&lt;run-id&gt;.zip</code> with: <code>README.md</code> (what is in the ZIP, and how to install, build, test and run the code),
+<code>ENGINEERING_SUMMARY.md</code>, <code>code/</code> (the generated source), <code>REPORT.md</code>, each agent's output as a readable
 Markdown document <code>artifacts/&lt;stage&gt;.md</code> (the machine-readable JSON is kept in <code>artifacts/json/</code>)
 and every earlier version in <code>artifacts/history/</code>, <code>decisions.json</code>, <code>approvals.json</code>, <code>llm-calls.json</code>,
 <code>metrics.json</code>, <code>audit-log.json</code>, <code>git-log.txt</code> and <code>requirement.md</code>. The same is available at
@@ -451,7 +452,9 @@ Or let low-risk steps through automatically: <code>--auto-approve medium</code> 
 <p>Each run writes everything to <code>runs/&lt;run&gt;/</code>:</p>
 <table>
   <tr><th>Path</th><th>What it contains</th><th>How to look at it</th></tr>
-  <tr><td><code>REPORT.md</code></td><td>The engineering summary for this run: requirements, assumptions, task breakdown,
+  <tr><td><code>ENGINEERING_SUMMARY.md</code></td><td>Final engineering summary: outcome, plan and rationale, artifacts, risks and
+    trade-offs, validation, assumptions and limitations. Built from what the run recorded, with no model call. It is also the first section of REPORT.md.</td></tr>
+  <tr><td><code>REPORT.md</code></td><td>The full report for this run: the final engineering summary, then requirements, assumptions, task breakdown,
     design decisions, diff summary, test and security results, approvals, decision lineage, timeline, metrics</td>
     <td>Open in VS Code (<code>⌘⇧V</code> for preview) or any Markdown viewer</td></tr>
   <tr><td><code>workspace/</code></td><td>The generated project, a git repo with one commit per stage and a release tag</td>
